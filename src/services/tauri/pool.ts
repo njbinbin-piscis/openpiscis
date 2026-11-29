@@ -389,6 +389,10 @@ export const boardApi = {
   completeTodo: (id: string, resultMessageId?: number) =>
     invoke<void>("complete_koi_todo", { id, resultMessageId }),
   resumeTodo: (id: string) => invoke<void>("resume_koi_todo", { id }),
+  /** Approve (done + merge branch) or reject (back to todo with rework note)
+   *  a needs_review todo. Returns merge outcome when approving. */
+  reviewTodo: (id: string, approve: boolean) =>
+    invoke<{ approved: boolean; merge?: unknown }>("review_koi_todo", { id, approve }),
   deleteTodo: (id: string) => invoke<void>("delete_koi_todo", { id }),
   onTodoUpdated: (handler: (data: unknown) => void): Promise<UnlistenFn> =>
     listen("koi_todo_updated", (e) => handler(e.payload)),

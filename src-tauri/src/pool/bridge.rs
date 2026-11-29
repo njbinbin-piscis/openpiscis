@@ -201,6 +201,44 @@ pub async fn execute_todo_turn(
 
 // ─── Patrol helpers ────────────────────────────────────────────────────
 
+/// Merge the branch of a single approved todo into main/master.
+/// Used by the Board's "approve" action (D2.3): approval must integrate the
+/// branch, otherwise downstream depends_on waves stay blocked forever.
+pub async fn merge_todo_branch(
+    state: &AppState,
+    todo_id: &str,
+) -> anyhow::Result<serde_json::Value> {
+    let (pool_id, branch) = {
+        let db = state.db.lock().await;
+        let todo = db
+            .get_koi_todo(todo_id)?
+            .ok_or_else(|| anyhow::anyhow!("todo not found"))?;
+        let branch = todo
+            .git_branch
+            .clone()
+            .filter(|b| !b.trim().is_empty())
+            .ok_or_else(|| anyhow::anyhow!("todo has no git branch to merge"))?;
+        let pool_id = todo
+            .pool_session_id
+            .clone()
+            .ok_or_else(|| anyhow::anyhow!("todo is not bound to a pool"))?;
+        (pool_id, branch)
+    };
+    let store = PoolStore::new(state.db.clone());
+    let caller = piscis_kernel::pool::model::CallerContext {
+        memory_owner_id: "piscis",
+        session_id: "board-approve",
+        session_source: Some("desktop"),
+        pool_session_id: Some(&pool_id),
+        cancel: None,
+    };
+    let args = piscis_kernel::pool::model::MergeBranchesArgs {
+        pool_id: pool_id.clone(),
+        branch: Some(branch),
+    };
+    piscis_kernel::pool::services::merge_branches(&store, &caller, &args).await
+}
+
 /// Activate pending todos for a specific pool (or the pool-free
 /// backlog when `pool_session_id` is `None`). Returns how many turns
 /// were dispatched.

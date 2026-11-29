@@ -6,6 +6,27 @@ This project follows [Semantic Versioning](https://semver.org/) and
 
 ---
 
+## [0.8.71] - 2026-11-28
+
+### Added
+
+- **Tasks view**: Board and Timeline merged into one "Tasks" tab with shared Koi/priority filters and Board/Timeline sub-tabs.
+- **Needs Review column + approve/reject**: `needs_review` todos get their own board column with dedicated "Approve & Merge" (marks done and integrates the branch) and "Reject (rework)" actions via a new `review_koi_todo` command, instead of being folded into Blocked with generic status edits.
+- **Collab regression suite** (`collab_e2e.rs`): five end-to-end scenarios covering dependency waves, review gate, real-git merge conflicts, unsafe-checkout abort, and watchdog recovery.
+- Public `ROADMAP.md` (P0–P3: own-loop reliability first, external runtimes later).
+
+### Fixed (engine v0.8.81 — P0 collab audit)
+
+- **Dependency resolution**: removed ambiguous reverse 8-char prefix matching; an unresolved `depends_on` now blocks the todo with a visible reason instead of silently stalling forever.
+- **Merge safety**: merging aborts when neither `main` nor `master` can be checked out (no more false-positive "merged" on an unknown branch); non-conflict failures are recorded as `error`, distinct from `conflict`; status-persist failures are logged instead of swallowed.
+- **Crash recovery**: watchdog SQL normalizes RFC3339 timestamps before comparison (the old string compare missed stale rows); startup recovery uses a real 30s threshold instead of an unconditional reset that could clobber a concurrent instance's live turns; manual resume resets the retry budget; worktree cleanup runs even when outcome recording fails (no stale worktrees holding branches).
+
+### Changed
+
+- RobotZ bumped to v0.1.16 (engine v0.8.81 pin).
+
+---
+
 ## [0.8.70] - 2026-11-28
 
 ### Fixed

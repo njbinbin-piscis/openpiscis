@@ -10,6 +10,7 @@ import "./Board.css";
 const COLUMNS = [
   { id: "todo", icon: "📋", labelKey: "board.columnTodo" },
   { id: "in_progress", icon: "🔄", labelKey: "board.columnInProgress" },
+  { id: "needs_review", icon: "👀", labelKey: "board.columnNeedsReview" },
   { id: "done", icon: "✅", labelKey: "board.columnDone" },
   { id: "blocked", icon: "🚫", labelKey: "board.columnBlocked" },
   { id: "cancelled", icon: "❌", labelKey: "board.columnCancelled" },
@@ -36,7 +37,8 @@ function resolveAssignedBy(assignedBy: string, kois: KoiWithStats[]): string {
 }
 
 function getBoardStatus(todo: KoiTodo): string {
-  return todo.status === "needs_review" ? "blocked" : todo.status;
+  // D2.1: needs_review is its own column now, no longer folded into blocked.
+  return todo.status;
 }
 
 function isBlockedLike(todo: KoiTodo): boolean {
@@ -128,7 +130,13 @@ function TaskCard({
               style={{ top: menuPos.top, left: menuPos.left }}
               onClick={(e) => e.stopPropagation()}
             >
-              {blockedLike && (
+              {todo.status === "needs_review" && (
+                <button onClick={(e) => { e.stopPropagation(); handleAction("approve"); }}>✅ {t("board.approve")}</button>
+              )}
+              {todo.status === "needs_review" && (
+                <button onClick={(e) => { e.stopPropagation(); handleAction("reject"); }}>↩ {t("board.reject")}</button>
+              )}
+              {blockedLike && todo.status !== "needs_review" && (
                 <button onClick={(e) => { e.stopPropagation(); handleAction("continue"); }}>▶ {t("board.continue")}</button>
               )}
               {todo.status !== "done" && (
@@ -534,6 +542,14 @@ export default function Board({ hideToolbar = false }: { hideToolbar?: boolean }
           break;
         case "continue":
           await boardApi.resumeTodo(todoId);
+          break;
+        case "approve":
+          // D2.2/D2.3: dedicated review command marks done AND merges the
+          // branch so downstream depends_on waves are not left blocked.
+          await boardApi.reviewTodo(todoId, true);
+          break;
+        case "reject":
+          await boardApi.reviewTodo(todoId, false);
           break;
         case "delete":
           await boardApi.deleteTodo(todoId);

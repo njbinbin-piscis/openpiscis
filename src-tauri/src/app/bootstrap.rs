@@ -870,11 +870,16 @@ fn run_impl() {
                 let app_h = app_handle.clone();
                 tauri::async_runtime::spawn(async move {
                     {
+                        // D4.2/D4.6: startup recovery must use a real threshold.
+                        // watchdog_recover refuses 0 (would clobber live turns in
+                        // a shared DB), so the old call silently returned (0,0).
+                        // After a crash/restart no turn of this instance is alive;
+                        // a short grace window still protects a concurrent instance.
                         let (stale_koi, stale_todo) =
-                            crate::pool::bridge::watchdog_recover(db_arc.clone(), 0).await;
+                            crate::pool::bridge::watchdog_recover(db_arc.clone(), 30).await;
                         let stale_sessions = {
                             let db = db_arc.lock().await;
-                            db.recover_stale_running_sessions(0).unwrap_or(0)
+                            db.recover_stale_running_sessions(30).unwrap_or(0)
                         };
                         if stale_koi > 0 || stale_todo > 0 || stale_sessions > 0 {
                             tracing::info!(
@@ -1079,9 +1084,13 @@ fn run_impl() {
                 let db_arc = state.db.clone();
                 tauri::async_runtime::block_on(async {
                     let db = db_arc.lock().await;
-                    let _ = db.recover_stale_koi_status();
-                    let _ = db.recover_stale_todos();
-                    let _ = db.recover_stale_running_sessions(0);
+                    // D4.2: unconditional resets (max_age=0) clobber turns that a
+                    // concurrent instance may legitimately be running on a shared
+                    // DB. Use the same short grace threshold as the patrol startup
+                    // path above; the periodic watchdog (600s) handles the rest.
+                    let _ = db.recover_stale_busy_kois(30);
+                    let _ = db.recover_stale_in_progress_todos(30);
+                    let _ = db.recover_stale_running_sessions(30);
                 });
             }
 
@@ -1364,6 +1373,7 @@ fn run_impl() {
             commands::pool::board::claim_koi_todo,
             commands::pool::board::complete_koi_todo,
             commands::pool::board::resume_koi_todo,
+            commands::pool::board::review_koi_todo,
             commands::pool::board::delete_koi_todo,
             commands::pool::timeline::get_koi_timeline,
             // ide/

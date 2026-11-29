@@ -173,6 +173,77 @@ pub async fn resume_koi_todo(
         .map_err(|e| e.to_string())
 }
 
+/// Approve a needs_review todo: mark done + merge its branch (D2.2/D2.3).
+/// Reject sends it back to `todo` with a rework note. Both emit todo events.
+#[tauri::command]
+pub async fn review_koi_todo(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    approve: bool,
+) -> Result<serde_json::Value, String> {
+    let snapshot = {
+        let db = state.db.lock().await;
+        let todo = db
+            .get_koi_todo(&id)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "todo not found".to_string())?;
+        if todo.status != "needs_review" {
+            return Err(format!(
+                "review requires needs_review status, current: {}",
+                todo.status
+            ));
+        }
+        todo
+    };
+
+    if approve {
+        {
+            let db = state.db.lock().await;
+            db.complete_koi_todo(&id, None).map_err(|e| e.to_string())?;
+        }
+        // Integrate the branch so downstream waves unblock. A missing branch
+        // is fine (nothing to merge); a merge conflict is surfaced to the UI.
+        let merge_result = if snapshot
+            .git_branch
+            .as_deref()
+            .is_some_and(|b| !b.trim().is_empty())
+            && snapshot.pool_session_id.is_some()
+        {
+            match bridge::merge_todo_branch(&state, &id).await {
+                Ok(v) => Some(v),
+                Err(e) => Some(serde_json::json!({ "error": e.to_string() })),
+            }
+        } else {
+            None
+        };
+        let todo = {
+            let db = state.db.lock().await;
+            db.get_koi_todo(&id).map_err(|e| e.to_string())?
+        };
+        if let Some(todo) = todo {
+            emit_todo(&app, TodoChangeAction::Completed, &todo);
+        }
+        Ok(serde_json::json!({ "approved": true, "merge": merge_result }))
+    } else {
+        {
+            let db = state.db.lock().await;
+            db.update_koi_todo(&id, None, None, Some("todo"), None)
+                .map_err(|e| e.to_string())?;
+            db.block_koi_todo(&id, "Rejected in review — rework required")
+                .map_err(|e| e.to_string())?;
+        }
+        let todo = {
+            let db = state.db.lock().await;
+            db.get_koi_todo(&id).map_err(|e| e.to_string())?
+        };
+        if let Some(todo) = todo {
+            emit_todo(&app, TodoChangeAction::Updated, &todo);
+        }
+        Ok(serde_json::json!({ "approved": false }))
+    }
+}
+
 #[tauri::command]
 pub async fn delete_koi_todo(
     app: tauri::AppHandle,
