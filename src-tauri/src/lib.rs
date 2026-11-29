@@ -6,7 +6,7 @@
 pub mod app;
 mod commands;
 mod fish;
-mod gateway;
+pub mod gateway;
 pub mod headless_cli;
 pub mod host;
 
@@ -14,6 +14,7 @@ pub mod host;
 mod live_smoke;
 pub mod lsp;
 pub mod notify;
+pub mod permissions;
 mod piscis;
 pub mod pool;
 pub mod runtime;

@@ -3,7 +3,7 @@ use anyhow::Result;
 use async_trait::async_trait;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 use tokio::sync::mpsc;
 use tracing::{info, warn};
 
@@ -66,7 +66,8 @@ impl Channel for TelegramChannel {
     }
 
     async fn send(&self, msg: &OutboundMessage) -> Result<()> {
-        self.http
+        let resp = self
+            .http
             .post(self.api_url("sendMessage"))
             .json(&json!({
                 "chat_id": msg.recipient,
@@ -75,6 +76,21 @@ impl Channel for TelegramChannel {
             }))
             .send()
             .await?;
+        let status = resp.status();
+        let body: serde_json::Value = resp.json().await.unwrap_or(Value::Null);
+        // IM-C3: Telegram reports API failures with HTTP 200 + ok:false;
+        // ignoring them silently dropped messages.
+        if body["ok"].as_bool() == Some(false) {
+            let description = body["description"].as_str().unwrap_or("unknown error");
+            return Err(anyhow::anyhow!(
+                "Telegram send failed (HTTP {}): {}",
+                status,
+                description
+            ));
+        }
+        if !status.is_success() {
+            return Err(anyhow::anyhow!("Telegram send HTTP {}", status));
+        }
         Ok(())
     }
 

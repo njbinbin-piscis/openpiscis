@@ -42,6 +42,7 @@ const DEFAULT_SETTINGS: SettingsData = {
   context_window: 0,
   confirm_shell_commands: true,
   confirm_file_writes: true,
+  policy_mode: "balanced",
   browser_headless: true,
   feishu_app_id: "",
   feishu_app_secret: "",
@@ -1059,6 +1060,84 @@ export default function Settings({ theme, setTheme, onOpenTools }: SettingsProps
           <h2 style={{ fontSize: 15, fontWeight: 600, color: "var(--text-primary)", marginBottom: 16, paddingBottom: 8, borderBottom: "1px solid var(--border)" }}>
             {t("settings.security")}
           </h2>
+
+          {/* Step7/7a: three-tier permission presets. Each preset is a
+              batch of the existing four switches (policy_mode projection +
+              confirm flags + outside-workspace) — no new backend field. */}
+          <div className="form-group" style={{ marginBottom: 14 }}>
+            <div style={{ fontWeight: 500, color: "var(--text-primary)" }}>{t("settings.presetTitle")}</div>
+            <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2, marginBottom: 8 }}>
+              {t("settings.presetDesc")}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 8 }}>
+              {([
+                {
+                  id: "readonly",
+                  icon: "🔒",
+                  policy: "strict",
+                  shell: true,
+                  fileWrite: true,
+                  outside: false,
+                },
+                {
+                  id: "workspace",
+                  icon: "📝",
+                  policy: "balanced",
+                  shell: true,
+                  fileWrite: false,
+                  outside: false,
+                },
+                {
+                  id: "full",
+                  icon: "🚀",
+                  policy: "dev",
+                  shell: false,
+                  fileWrite: false,
+                  outside: true,
+                },
+              ] as const).map((preset) => {
+                const active =
+                  (form.policy_mode ?? "balanced") === preset.policy &&
+                  (form.confirm_shell_commands ?? true) === preset.shell &&
+                  (form.confirm_file_writes ?? true) === preset.fileWrite &&
+                  (form.allow_outside_workspace ?? false) === preset.outside;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      update("policy_mode", preset.policy);
+                      update("confirm_shell_commands", preset.shell);
+                      update("confirm_file_writes", preset.fileWrite);
+                      update("allow_outside_workspace", preset.outside);
+                    }}
+                    style={{
+                      textAlign: "left",
+                      padding: "10px 12px",
+                      borderRadius: 8,
+                      cursor: "pointer",
+                      border: active ? "1px solid var(--accent)" : "1px solid var(--border)",
+                      background: active ? "color-mix(in srgb, var(--accent) 12%, transparent)" : "var(--bg-tertiary)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>
+                      {preset.icon} {t(`settings.preset_${preset.id}`)}
+                    </div>
+                    <div style={{ fontSize: 11, color: "var(--text-secondary)", marginTop: 4, lineHeight: 1.5 }}>
+                      {t(`settings.preset_${preset.id}_desc`)}
+                    </div>
+                    {active && (
+                      <div style={{ fontSize: 10, color: "var(--accent)", marginTop: 4 }}>
+                        ✓ {t("settings.presetActive")}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="form-group" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>
               <div style={{ fontWeight: 500, color: "var(--text-primary)" }}>{t("settings.confirmShell")}</div>

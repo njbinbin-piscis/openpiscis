@@ -310,6 +310,12 @@ const en = {
     taskTimeoutKoiHelp:
       "0 = keep inheriting the project or system default; useful for slower specialist roles.",
     taskTimeoutStatTooltip: "Default task timeout",
+    // Skill binding (Step6/6c)
+    skillsBinding: "🧩 Bound skills",
+    skillsBindingHelp:
+      "Pick the skills this Koi should prefer. Empty = runtime discovery via skill_list (legacy behaviour).",
+    skillsBindingEmpty: "No skills installed yet — install some in Skills first.",
+    skillsBindingSaveFailed: "Koi saved, but skill bindings failed to persist: {{error}}",
     statMemoryTitle: "Memory details",
     statTodoTitle: "Todo details",
     statLoading: "Loading…",
@@ -948,6 +954,22 @@ model = "default"`,
     promoteSuccess: "Promoted skill: {{name}}",
     discardSuccess: "Discarded draft: {{name}}",
     evolutionFailed: "Action failed: {{error}}",
+    // Install vetting dialog (Step6)
+    vettingTitle: "Review before installing",
+    vettingLoading: "Fetching skill manifest…",
+    vettingPreviewFailed: "Preview failed — nothing was installed: {{error}}",
+    vettingHighRisk: "This skill requests privileged permissions (shell / network / write). Review the body below before approving.",
+    vettingPermissions: "Permissions",
+    vettingTools: "Tools",
+    vettingDeps: "Requires",
+    vettingBody: "SKILL.md preview ({{shown}} of {{total}} chars)",
+    vettingConfirm: "Approve & install",
+    installedBadge: "Installed",
+    // Create-skill-via-chat entry (Step6/6d)
+    createViaChat: "Create via chat",
+    createViaChatHint: "Open a guided chat that drafts a new SKILL.md for you",
+    creating: "Opening…",
+    createSessionFailed: "Failed to open skill-creation chat: {{error}}",
   },
 
   // Scheduler
@@ -1114,6 +1136,16 @@ model = "default"`,
 
     // Security
     security: "Security",
+    // Permission presets (Step7/7a)
+    presetTitle: "Permission preset",
+    presetDesc: "One-click combination of sandbox policy, confirmations and workspace scope. Individual switches below stay editable.",
+    preset_readonly: "Read-only",
+    preset_readonly_desc: "Strict sandbox; shell and file writes always ask.",
+    preset_workspace: "Workspace write",
+    preset_workspace_desc: "Balanced sandbox; file writes allowed, shell still asks.",
+    preset_full: "Full access",
+    preset_full_desc: "No sandbox, no prompts, workspace scope lifted.",
+    presetActive: "Active",
     confirmShell: "Confirm Shell Commands",
     confirmShellDesc: "Ask before executing shell commands",
     confirmFileWrite: "Confirm File Writes",

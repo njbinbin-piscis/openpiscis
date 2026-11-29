@@ -14,6 +14,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::sync::{mpsc, Mutex, RwLock};
 use tracing::{info, warn};
@@ -91,6 +92,18 @@ pub trait Channel: Send + Sync {
 type SharedChannel = Arc<RwLock<Box<dyn Channel>>>;
 type ChannelMap = HashMap<String, SharedChannel>;
 
+/// Resolves when the health checker sets `flag`, consuming it so the next
+/// supervisor iteration starts fresh instead of hot-looping on a stale
+/// restart request.
+async fn wait_for_restart(flag: &AtomicBool) {
+    loop {
+        if flag.swap(false, Ordering::Relaxed) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+}
+
 pub struct GatewayManager {
     channels: RwLock<ChannelMap>,
     inbound_tx: mpsc::Sender<InboundMessage>,
@@ -118,6 +131,12 @@ impl InboundMessage {
     }
 }
 
+impl Default for GatewayManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl GatewayManager {
     pub fn new() -> Self {
         let (tx, rx) = mpsc::channel(256);
@@ -139,6 +158,11 @@ impl GatewayManager {
 
     pub async fn start_all(&self) -> Result<()> {
         let channels = self.channels.read().await;
+        // IM4: per-channel restart signal. The health checker sets it when a
+        // channel stops responding; the supervisor's select! cancels the
+        // in-flight listen() and runs the normal reconnect path instead of
+        // only logging a warning while the channel stays dead.
+        let mut restart_flags: HashMap<String, Arc<AtomicBool>> = HashMap::new();
         for (name, channel) in channels.iter() {
             {
                 let mut ch = channel.write().await;
@@ -153,6 +177,8 @@ impl GatewayManager {
                 }
             } // write lock released here before spawning listen task
 
+            let restart = Arc::new(AtomicBool::new(false));
+            restart_flags.insert(name.clone(), restart.clone());
             let tx = self.inbound_tx.clone();
             let ch_arc = channel.clone();
             let channel_name = name.clone();
@@ -163,10 +189,17 @@ impl GatewayManager {
                 let mut backoff_secs = 1u64;
                 const MAX_BACKOFF: u64 = 60;
                 loop {
-                    // listen() holds a read lock — concurrent with send() which also read-locks
+                    // listen() holds a read lock — concurrent with send() which also read-locks.
+                    // The health checker can cancel a wedged listen via `restart` (IM4).
                     let result = {
                         let ch = ch_arc.read().await;
-                        ch.listen(tx.clone()).await
+                        tokio::select! {
+                            biased;
+                            r = ch.listen(tx.clone()) => r,
+                            _ = wait_for_restart(&restart) => Err(anyhow::anyhow!(
+                                "restart requested by health check"
+                            )),
+                        }
                     };
                     match result {
                         Ok(()) => {
@@ -212,20 +245,30 @@ impl GatewayManager {
             info!("Channel '{}' started with auto-reconnect", name);
         }
 
-        // Spawn periodic health checker
+        // Spawn periodic health checker (IM4): a failing channel now trips the
+        // per-channel restart flag, which cancels the wedged listen() and runs
+        // the supervised reconnect path instead of only logging.
         let channels_for_health = self.channels.read().await.clone();
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(120)).await;
                 for (name, ch_arc) in &channels_for_health {
-                    let ch = ch_arc.read().await;
-                    let healthy = ch.health_check().await;
+                    let healthy = {
+                        let ch = ch_arc.read().await;
+                        let healthy = ch.health_check().await;
+                        if !healthy {
+                            warn!(
+                                "Channel '{}' health check failed (status={:?}) — requesting restart",
+                                name,
+                                ch.status()
+                            );
+                        }
+                        healthy
+                    };
                     if !healthy {
-                        warn!(
-                            "Channel '{}' health check failed (status={:?})",
-                            name,
-                            ch.status()
-                        );
+                        if let Some(flag) = restart_flags.get(name) {
+                            flag.store(true, Ordering::Relaxed);
+                        }
                     }
                 }
             }
@@ -262,14 +305,44 @@ impl GatewayManager {
         Ok(())
     }
 
+    /// Send with a small retry budget (IM3). Transient network failures and
+    /// brief gateway outages used to drop the message on the floor — the
+    /// only retry in the codebase was wechat's CDN upload. Two retries with
+    /// 1s/3s backoff cover blips without duplicating on hard errors more
+    /// than once.
     pub async fn send(&self, msg: &OutboundMessage) -> Result<()> {
-        let channels = self.channels.read().await;
-        if let Some(channel) = channels.get(&msg.channel) {
-            let ch = channel.read().await;
-            ch.send(msg).await
-        } else {
-            Err(anyhow::anyhow!("Channel '{}' not found", msg.channel))
+        const ATTEMPTS: u32 = 3;
+        let mut last_err = None;
+        for attempt in 0..ATTEMPTS {
+            if attempt > 0 {
+                let backoff = if attempt == 1 { 1 } else { 3 };
+                tokio::time::sleep(std::time::Duration::from_secs(backoff)).await;
+            }
+            let result = {
+                let channels = self.channels.read().await;
+                match channels.get(&msg.channel) {
+                    Some(channel) => {
+                        let ch = channel.read().await;
+                        ch.send(msg).await
+                    }
+                    None => return Err(anyhow::anyhow!("Channel '{}' not found", msg.channel)),
+                }
+            };
+            match result {
+                Ok(()) => return Ok(()),
+                Err(e) => {
+                    warn!(
+                        "gateway send to '{}' attempt {}/{} failed: {}",
+                        msg.channel,
+                        attempt + 1,
+                        ATTEMPTS,
+                        e
+                    );
+                    last_err = Some(e);
+                }
+            }
         }
+        Err(last_err.unwrap_or_else(|| anyhow::anyhow!("gateway send failed")))
     }
 
     pub async fn take_receiver(&self) -> Option<mpsc::Receiver<InboundMessage>> {

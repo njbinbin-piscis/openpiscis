@@ -87,9 +87,34 @@ export const windowApi = {
 // ---------------------------------------------------------------------------
 
 export const permissionApi = {
-  respond: (requestId: string, approved: boolean) =>
-    invoke<void>('respond_permission', { requestId, approved }),
+  /** `toolName`/`description`/`sessionId` are optional metadata persisted
+   *  to the host-side permission log (Step7/7b); omitting them keeps the
+   *  pre-Step7 wire format working. */
+  respond: (
+    requestId: string,
+    approved: boolean,
+    meta?: { toolName?: string; description?: string; sessionId?: string },
+  ) =>
+    invoke<void>('respond_permission', {
+      requestId,
+      approved,
+      toolName: meta?.toolName,
+      description: meta?.description,
+      sessionId: meta?.sessionId,
+    }),
+  listLog: (limit?: number) =>
+    invoke<PermissionLogEntry[]>('list_permission_log', { limit }),
+  clearLog: () => invoke<void>('clear_permission_log'),
 };
+
+export interface PermissionLogEntry {
+  timestamp: string;
+  request_id: string;
+  tool_name: string;
+  description: string;
+  approved: boolean;
+  session_id: string;
+}
 
 // ---------------------------------------------------------------------------
 // Interactive UI (chat_ui tool responses)

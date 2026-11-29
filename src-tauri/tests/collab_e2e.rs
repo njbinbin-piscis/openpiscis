@@ -65,7 +65,7 @@ fn scenario1_dependency_gate_blocks_until_upstream_done() {
     // 上游仍是 todo → 下游依赖不满足（integration.rs 判定）。
     let todos = db.list_koi_todos(None).unwrap();
     let satisfied = piscis_core::integration::is_todo_dependency_satisfied(
-        &todos.iter().find(|t| t.id == downstream.id).unwrap(),
+        todos.iter().find(|t| t.id == downstream.id).unwrap(),
         &todos,
     );
     assert!(!satisfied, "downstream must not start before upstream done");
@@ -75,7 +75,7 @@ fn scenario1_dependency_gate_blocks_until_upstream_done() {
         .unwrap();
     let todos = db.list_koi_todos(None).unwrap();
     let satisfied = piscis_core::integration::is_todo_dependency_satisfied(
-        &todos.iter().find(|t| t.id == downstream.id).unwrap(),
+        todos.iter().find(|t| t.id == downstream.id).unwrap(),
         &todos,
     );
     assert!(
@@ -134,6 +134,9 @@ fn scenario2_needs_review_preserves_claim_and_excluded_from_patrol() {
 /// 场景3：worktree 合并冲突 —— Conflict 与 Error 必须可区分，且签出失败不得吞掉。
 /// 对应缺陷 D3.1/D3.2/D3.3。用真实临时 git 仓库驱动 kernel merge_koi_branches。
 #[tokio::test]
+// Integration tests legitimately shell out to git directly (clippy.toml
+// allows #[allow] for this case; the popup-suppression rule targets src/).
+#[allow(clippy::disallowed_methods)]
 async fn scenario3_merge_conflict_is_reported_not_swallowed() {
     use piscis_kernel::pool::git::{merge_koi_branches, MergeOutcome};
     let dir = std::env::temp_dir().join(format!("collab-merge-{}", uuid::Uuid::new_v4()));
@@ -194,6 +197,7 @@ async fn scenario3_merge_conflict_is_reported_not_swallowed() {
 
 /// 场景3b：main/master 都签出失败时必须 bail，不得在未知分支上假合并（D3.2）。
 #[tokio::test]
+#[allow(clippy::disallowed_methods)]
 async fn scenario3b_checkout_failure_aborts_not_false_merge() {
     use piscis_kernel::pool::git::{merge_koi_branches, MergeOutcome};
     let dir = std::env::temp_dir().join(format!("collab-nocheckout-{}", uuid::Uuid::new_v4()));

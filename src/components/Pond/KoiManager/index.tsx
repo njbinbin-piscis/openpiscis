@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import { useSelector, useDispatch } from "react-redux";
-import { boardApi, koiApi, KoiWithStats, KoiPalette, LlmProviderConfig, Memory, KoiTodo } from "../../../services/tauri";
+import { boardApi, koiApi, skillsApi, KoiWithStats, KoiPalette, LlmProviderConfig, Memory, KoiTodo } from "../../../services/tauri";
 import { RootState, koiActions } from "../../../store";
 import ConfirmDialog from "../../ConfirmDialog";
 import "./KoiManager.css";
@@ -313,13 +313,40 @@ function KoiDialog({
   llmProviders: LlmProviderConfig[];
   saving: boolean;
   t: (key: string) => string;
-  onSave: (data: KoiFormData) => void;
+  onSave: (data: KoiFormData, boundSkills: string[]) => void;
   onCancel: () => void;
 }) {
   const [form, setForm] = useState<KoiFormData>(initial);
   const [customIcon, setCustomIcon] = useState("");
+  // Step6/6c: per-Koi skill allowlist state.
+  const [availableSkills, setAvailableSkills] = useState<string[]>([]);
+  const [boundSkills, setBoundSkills] = useState<string[]>([]);
+  const [boundSkillsError, setBoundSkillsError] = useState<string | null>(null);
   const trimmedName = form.name.trim();
   const nameError = getKoiNameError(form.name, t);
+
+  // Load installed skills + this Koi's current bindings (Step6/6c).
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([skillsApi.list(), skillsApi.listKoiBindings()])
+      .then(([catalog, bindings]) => {
+        if (cancelled) return;
+        const names = catalog.skills
+          .map((s) => s.name)
+          .filter((n) => n && n !== "unnamed")
+          .sort((a, b) => a.localeCompare(b));
+        setAvailableSkills(names);
+        if (mode === "edit" && originalKoi) {
+          setBoundSkills(bindings[originalKoi.id] ?? []);
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) setBoundSkillsError(String(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, originalKoi]);
 
   const nameChanged = mode === "edit" && originalKoi && form.name !== originalKoi.name;
   const promptChanged = mode === "edit" && originalKoi && form.system_prompt !== originalKoi.system_prompt;
@@ -510,6 +537,48 @@ function KoiDialog({
           <p className="koi-form-help">{t("koi.taskTimeoutKoiHelp")}</p>
         </div>
 
+        {/* Step6/6c: per-Koi skill allowlist */}
+        <div className="koi-form-field">
+          <label className="koi-form-label">{t("koi.skillsBinding")}</label>
+          <p className="koi-form-help">{t("koi.skillsBindingHelp")}</p>
+          {boundSkillsError && (
+            <p className="koi-form-help koi-form-warn">{boundSkillsError}</p>
+          )}
+          {availableSkills.length === 0 ? (
+            <p className="koi-form-help" style={{ color: "var(--text-muted)" }}>
+              {t("koi.skillsBindingEmpty")}
+            </p>
+          ) : (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+              {availableSkills.map((name) => {
+                const active = boundSkills.includes(name);
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() =>
+                      setBoundSkills((prev) =>
+                        active ? prev.filter((s) => s !== name) : [...prev, name],
+                      )
+                    }
+                    style={{
+                      fontSize: 12,
+                      padding: "3px 10px",
+                      borderRadius: 12,
+                      cursor: "pointer",
+                      border: active ? "1px solid var(--accent)" : "1px solid var(--border)",
+                      background: active ? "color-mix(in srgb, var(--accent) 16%, transparent)" : "var(--bg-tertiary)",
+                      color: active ? "var(--accent)" : "var(--text-secondary)",
+                    }}
+                  >
+                    {active ? "✓ " : "+ "}{name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
         <div className="koi-modal-actions">
           <button
             className="koi-btn koi-btn-secondary"
@@ -522,7 +591,7 @@ function KoiDialog({
             className="koi-btn koi-btn-primary"
             onClick={() => {
               if (nameError) return;
-              onSave({ ...form, name: trimmedName });
+              onSave({ ...form, name: trimmedName }, boundSkills);
             }}
             disabled={saving || !trimmedName || !!nameError}
           >
@@ -627,14 +696,16 @@ export default function KoiManager() {
     setDialogMode("edit");
   };
 
-  const handleSave = async (data: KoiFormData) => {
+  const handleSave = async (data: KoiFormData, boundSkills: string[]) => {
     try {
       setSaving(true);
       setError(null);
       // Normalize: empty string → undefined for create, keep as-is for update (empty = clear)
       const providerIdForCreate = data.llm_provider_id || undefined;
+      let savedKoiId: string | null = null;
       if (dialogMode === "create") {
         const created = await koiApi.create({ ...data, llm_provider_id: providerIdForCreate });
+        savedKoiId = created.id;
         dispatch(koiActions.addKoi({
           ...created,
           memory_count: 0,
@@ -643,7 +714,17 @@ export default function KoiManager() {
         }));
       } else if (editingId) {
         await koiApi.update({ id: editingId, ...data });
+        savedKoiId = editingId;
         dispatch(koiActions.updateKoiInList({ id: editingId, ...data }));
+      }
+      // Persist the skill allowlist (Step6/6c). Failure here must not
+      // discard the Koi itself — surface it as a warning instead.
+      if (savedKoiId) {
+        try {
+          await skillsApi.setKoiBindings(savedKoiId, boundSkills);
+        } catch (be) {
+          setError(t("koi.skillsBindingSaveFailed", { error: String(be) }));
+        }
       }
       setDialogMode(null);
     } catch (e) {

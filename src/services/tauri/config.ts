@@ -32,6 +32,8 @@ export interface Settings {
   context_window: number;
   confirm_shell_commands: boolean;
   confirm_file_writes: boolean;
+  /** Permission preset projection: strict | balanced | dev (Step7/7a). */
+  policy_mode?: string;
   browser_headless: boolean;
   is_configured?: boolean;
   // IM Gateway
@@ -239,6 +241,23 @@ export interface SyncSkillsResult {
   errors: string[];
 }
 
+export interface SkillInstallPreview {
+  name: string;
+  description: string;
+  version: string;
+  author: string;
+  source: string;
+  permissions: string[];
+  tools: string[];
+  dependencies: string[];
+  triggers: string[];
+  platform: string[];
+  body_preview: string;
+  body_total_chars: number;
+  compat: SkillCompatibilityCheck;
+  high_risk: boolean;
+}
+
 export const skillsApi = {
   list: () => invoke<{ skills: Skill[]; total: number }>("list_skills"),
   toggle: (skillId: string, enabled: boolean) =>
@@ -248,7 +267,15 @@ export const skillsApi = {
   uninstall: (skillName: string) => invoke<void>("uninstall_skill", { skillName }),
   checkCompat: (source: string) =>
     invoke<SkillCompatibilityCheck>("check_skill_compat", { source }),
+  /** Vetting preview — read-only, never installs. `source` may be
+   *  `clawhub:<slug>`, an https URL, or a local file path. */
+  preview: (source: string) =>
+    invoke<SkillInstallPreview>("preview_skill_install", { source }),
   syncFromDisk: () => invoke<SyncSkillsResult>("sync_skills_from_disk"),
+  // Per-Koi skill bindings (Step6/6c)
+  listKoiBindings: () => invoke<Record<string, string[]>>("list_koi_skill_bindings"),
+  setKoiBindings: (koiId: string, skills: string[]) =>
+    invoke<Record<string, string[]>>("set_koi_skill_bindings", { koiId, skills }),
 };
 
 export interface ClawHubSkill {

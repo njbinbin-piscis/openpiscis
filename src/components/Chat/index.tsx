@@ -1877,12 +1877,15 @@ export default function Chat({ onNavigateTab }: ChatProps = {}) {
       await invoke("respond_permission", {
         requestId: permissionRequest.requestId,
         approved,
+        toolName: permissionRequest.toolName,
+        description: permissionRequest.description,
+        sessionId: displaySessionId ?? undefined,
       });
     } catch (e) {
       setSendError(`Permission response failed: ${e}`);
     }
     setPermissionRequest(null);
-  }, [permissionRequest]);
+  }, [permissionRequest, displaySessionId]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {

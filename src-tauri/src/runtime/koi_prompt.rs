@@ -7,6 +7,7 @@ use crate::store::AppState;
 use piscis_core::koi_prompt::{build_koi_persona_system_prompt, build_koi_task_system_prompt};
 use piscis_core::models::KoiDefinition;
 use piscis_core::project_state::build_coordination_event_digest;
+use tauri::Manager;
 
 fn truncate_chars(content: &str, max_chars: usize) -> String {
     if max_chars == 0 || content.chars().count() <= max_chars {
@@ -243,6 +244,51 @@ pub async fn assemble_koi_task_system_prompt(
 
     let combined_env_ctx = format!("{}{}{}", board_state_ctx, kb_ctx, pool_chat_ctx);
 
+    // Step6/6c: explicit skill allowlist. A Koi with bindings gets a
+    // deterministic "use these skills" section; without bindings the
+    // legacy runtime discovery (skill_list) still applies.
+    let skill_binding_ctx = {
+        let app_dir = state
+            .app_handle
+            .path()
+            .app_data_dir()
+            .unwrap_or_else(|_| std::path::PathBuf::from(".piscis"));
+        let bindings = crate::skills::koi_bindings::load_bindings(&app_dir);
+        match bindings.get(&koi_id) {
+            Some(names) if !names.is_empty() => {
+                // Resolve each bound name to its SKILL.md path so the Koi
+                // can file_read it directly without a discovery round-trip.
+                let skills_dir = app_dir.join("skills");
+                let loader = crate::skills::loader::SkillLoader::new(&skills_dir);
+                let installed = loader.list_skills();
+                let mut lines = Vec::new();
+                for name in names {
+                    if let Some(skill) =
+                        installed.iter().find(|s| s.name.eq_ignore_ascii_case(name))
+                    {
+                        lines.push(format!(
+                            "- **{}** (`{}`): {}",
+                            skill.name,
+                            skill.source_path.join("SKILL.md").display(),
+                            truncate_chars(&skill.description, 200)
+                        ));
+                    } else {
+                        lines.push(format!("- **{}** (not installed — skip)", name));
+                    }
+                }
+                format!(
+                    "\n\n## Your Assigned Skills\n\
+                     These skills are explicitly bound to you — prefer them over generic approaches, \
+                     and `file_read` the SKILL.md path before use:\n\
+                     {}\n\
+                     Skills outside this list may still exist but are not your responsibility.",
+                    lines.join("\n")
+                )
+            }
+            _ => String::new(),
+        }
+    };
+
     build_koi_task_system_prompt(
         &koi_def.system_prompt,
         &koi_def.name,
@@ -250,7 +296,7 @@ pub async fn assemble_koi_task_system_prompt(
         &continuity_context,
         &memory_context,
         &org_spec_ctx,
-        &combined_env_ctx,
+        &format!("{}{}", combined_env_ctx, skill_binding_ctx),
         &assignment_ctx,
     )
 }

@@ -18,13 +18,14 @@ import {
   OpenAISkillListItem,
   OpenAISkillDetail,
   SkillCompatibilityCheck,
+  SkillInstallPreview,
   CuratorStatus,
   SkillRevision,
 } from "../../services/tauri";
 import ConfirmDialog from "../ConfirmDialog";
 import type { SyncSkillsResult } from "../../services/tauri";
 import i18n from "../../i18n";
-import { buildSkillAdaptationPrompt, type SkillAdaptationTarget } from "../../utils/skillAdaptation";
+import { buildSkillAdaptationPrompt, buildSkillCreatorPrompt, type SkillAdaptationTarget } from "../../utils/skillAdaptation";
 
 interface SkillsProps {
   onNavigateTab?: (tab: "chat") => void;
@@ -36,6 +37,17 @@ const SOURCE_BADGE: Record<string, { label: string; color: string }> = {
   workspace: { label: "workspace", color: "#ffc107" },
   registry:  { label: "registry",  color: "var(--accent)" },
 };
+
+/** Mirrors the backend's `is_high_risk_permission` heuristics so the
+ *  vetting dialog can highlight risky permission chips immediately. */
+const VETTING_RISKY_KEYWORDS = [
+  "shell", "exec", "command", "process", "write", "delete", "remove",
+  "filesystem", "file_system", "network", "http", "all",
+];
+function isVettingRisky(permission: string): boolean {
+  const p = permission.trim().toLowerCase();
+  return VETTING_RISKY_KEYWORDS.some((k) => p.includes(k));
+}
 
 export default function Skills({ onNavigateTab }: SkillsProps = {}) {
   const { t } = useTranslation();
@@ -56,6 +68,20 @@ export default function Skills({ onNavigateTab }: SkillsProps = {}) {
   // Uninstall confirmation dialog
   const [uninstallTarget, setUninstallTarget] = useState<string | null>(null);
   const [uninstalling, setUninstalling] = useState(false);
+
+  // Install vetting dialog (Step6): preview before any install commit.
+  // `source` is what will be passed to the preview command; `installRef`
+  // carries kind-specific install arguments (clawhub: slug@version).
+  const [vetting, setVetting] = useState<{
+    source: string;
+    kind: "url" | "clawhub";
+    label: string;
+    installRef?: string;
+  } | null>(null);
+  const [vettingPreview, setVettingPreview] = useState<SkillInstallPreview | null>(null);
+  const [vettingLoading, setVettingLoading] = useState(false);
+  const [vettingError, setVettingError] = useState<string | null>(null);
+  const [vettingConfirming, setVettingConfirming] = useState(false);
 
   // Sync from disk
   const [syncing, setSyncing] = useState(false);
@@ -159,19 +185,70 @@ export default function Skills({ onNavigateTab }: SkillsProps = {}) {
   const handleInstall = async () => {
     const src = installUrl.trim();
     if (!src) return;
+    // Step6/6b: never install blind — open the vetting dialog first.
+    setError(null);
+    setSuccessMsg(null);
     setInstalling(true);
+    setVetting({ source: src, kind: "url", label: src });
+    setVettingPreview(null);
+    setVettingError(null);
+    setVettingLoading(true);
+    try {
+      const preview = await skillsApi.preview(src);
+      setVettingPreview(preview);
+    } catch (e) {
+      setVettingError(String(e));
+    } finally {
+      setVettingLoading(false);
+      setInstalling(false);
+    }
+  };
+
+  /** Fetch preview data for a vetting dialog that is already open. */
+  const openVetting = useCallback(async (target: { source: string; kind: "url" | "clawhub"; label: string; installRef?: string }) => {
+    setVetting(target);
+    setVettingPreview(null);
+    setVettingError(null);
+    setVettingLoading(true);
+    try {
+      const preview = await skillsApi.preview(target.source);
+      setVettingPreview(preview);
+    } catch (e) {
+      setVettingError(String(e));
+    } finally {
+      setVettingLoading(false);
+    }
+  }, []);
+
+  /** User approved the vetting dialog — run the real install. */
+  const confirmVetting = async () => {
+    if (!vetting || vettingLoading) return;
+    setVettingConfirming(true);
+    if (vetting.kind === "clawhub") setHubInstalling(vetting.label);
     setError(null);
     setSuccessMsg(null);
     try {
-      const skill = await skillsApi.install(src);
+      let skill;
+      if (vetting.kind === "clawhub") {
+        const ref = vetting.installRef ?? vetting.source.replace(/^clawhub:/, "");
+        const at = ref.indexOf("@");
+        const slug = at > 0 ? ref.slice(0, at) : ref;
+        const version = at > 0 ? ref.slice(at + 1) : undefined;
+        skill = await clawHubApi.install(slug, version || undefined);
+      } else {
+        skill = await skillsApi.install(vetting.source);
+      }
       setSuccessMsg(t("skills.installSuccess", { name: skill.name }));
-      setInstallUrl("");
+      if (vetting.kind === "url") setInstallUrl("");
+      setVetting(null);
+      setVettingPreview(null);
       setCompatCheck(null);
       loadSkills();
     } catch (e) {
-      setError(t("skills.installFailed", { error: String(e) }));
+      setVettingError(String(e));
     } finally {
-      setInstalling(false);
+      setVettingConfirming(false);
+      setHubInstalling(null);
     }
   };
 
@@ -359,6 +436,33 @@ export default function Skills({ onNavigateTab }: SkillsProps = {}) {
     [dispatch, onNavigateTab, t],
   );
 
+  /** Step6/6d: start a guided chat session that creates a new skill draft. */
+  const handleCreateViaChat = useCallback(async () => {
+    setAdaptBusy("create-skill");
+    setError(null);
+    try {
+      const tools = await builtinToolsApi.list();
+      const lang = (i18n.language === "en" ? "en" : "zh") as "zh" | "en";
+      const prompt = buildSkillCreatorPrompt(tools, lang);
+      const title = lang === "zh" ? "创建技能" : "Create skill";
+      const session = await sessionsApi.create(title);
+      dispatch(sessionsActions.addSession(session));
+      dispatch(
+        sessionsActions.openMainChatView({
+          filter: "chat",
+          sessionId: session.id,
+          composerDraft: prompt,
+          autoSend: true,
+        }),
+      );
+      onNavigateTab?.("chat");
+    } catch (e) {
+      setError(t("skills.createSessionFailed", { error: String(e) }));
+    } finally {
+      setAdaptBusy(null);
+    }
+  }, [dispatch, onNavigateTab, t]);
+
   const handleOfficialAdapt = useCallback(() => {
     if (!officialDetail || officialDetail.skills.length === 0) return;
     void startAdaptationSession(
@@ -419,22 +523,15 @@ export default function Skills({ onNavigateTab }: SkillsProps = {}) {
       setError(t("skills.installFailed", { error: skill.compat_issues.join("; ") }));
       return;
     }
-    setHubInstalling(skill.slug);
-    setError(null);
-    setSuccessMsg(null);
-    try {
-      const version = skill.version?.trim();
-      const installed = await clawHubApi.install(
-        skill.slug,
-        version && version !== "latest" ? version : undefined,
-      );
-      setSuccessMsg(t("skills.installSuccess", { name: installed.name }));
-      loadSkills();
-    } catch (e) {
-      setError(t("skills.installFailed", { error: String(e) }));
-    } finally {
-      setHubInstalling(null);
-    }
+    // Step6/6b: route through the vetting dialog (preview → approve → install).
+    const version = skill.version?.trim();
+    const hasVersion = !!version && version !== "latest";
+    await openVetting({
+      source: `clawhub:${skill.slug}`,
+      kind: "clawhub",
+      label: skill.name || skill.slug,
+      installRef: hasVersion ? `${skill.slug}@${version}` : skill.slug,
+    });
   };
 
   const catalogByName = Object.fromEntries(catalog.map((c) => [c.name.toLowerCase(), c]));
@@ -449,6 +546,10 @@ export default function Skills({ onNavigateTab }: SkillsProps = {}) {
     const m = parseSkillConfig(s.config);
     return !m.lifecycle || m.lifecycle === "installed";
   });
+  // Step6/6b: name index for "already installed" badges on marketplace cards.
+  const installedNameSet = new Set(
+    visibleSkills.map((s) => s.name.trim().toLowerCase()).filter(Boolean),
+  );
   const draftSkills = visibleSkills.filter((s) => parseSkillConfig(s.config).lifecycle === "draft");
   const learnedSkills = visibleSkills.filter((s) => parseSkillConfig(s.config).lifecycle === "learned");
 
@@ -531,6 +632,15 @@ export default function Skills({ onNavigateTab }: SkillsProps = {}) {
           <button
             type="button"
             className="btn-header"
+            onClick={() => void handleCreateViaChat()}
+            disabled={adaptBusy === "create-skill"}
+            title={t("skills.createViaChatHint")}
+          >
+            {adaptBusy === "create-skill" ? t("skills.creating") : `✨ ${t("skills.createViaChat")}`}
+          </button>
+          <button
+            type="button"
+            className="btn-header"
             onClick={handleSyncFromDisk}
             disabled={syncing}
             title={t("skills.syncBtn")}
@@ -564,6 +674,152 @@ export default function Skills({ onNavigateTab }: SkillsProps = {}) {
           onConfirm={doUninstall}
           onCancel={() => !uninstalling && setUninstallTarget(null)}
         />
+
+        {/* Step6/6b: install vetting dialog — preview fetched read-only,
+            nothing is written until the user confirms. */}
+        {vetting && (
+          <div
+            style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center" }}
+            onClick={() => !vettingConfirming && !vettingLoading && setVetting(null)}
+          >
+            <div
+              className="card"
+              onClick={(e) => e.stopPropagation()}
+              style={{ width: "min(640px, 92vw)", maxHeight: "84vh", overflowY: "auto", padding: 20, display: "flex", flexDirection: "column", gap: 12 }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <span style={{ fontWeight: 700, fontSize: 15, color: "var(--text-primary)" }}>
+                  🛡 {t("skills.vettingTitle")}
+                </span>
+                <button
+                  onClick={() => !vettingConfirming && setVetting(null)}
+                  disabled={vettingConfirming}
+                  style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", fontSize: 16 }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              {vettingLoading && (
+                <div style={{ fontSize: 13, color: "var(--text-secondary)", padding: "18px 0", textAlign: "center" }}>
+                  {t("skills.vettingLoading")}
+                </div>
+              )}
+
+              {!vettingLoading && vettingError && (
+                <div style={{ fontSize: 12, color: "#ff6b6b", background: "rgba(220,53,69,0.12)", borderLeft: "3px solid #dc3545", padding: "8px 10px" }}>
+                  {t("skills.vettingPreviewFailed", { error: vettingError })}
+                </div>
+              )}
+
+              {!vettingLoading && !vettingError && vettingPreview && (
+                <>
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <span style={{ fontWeight: 600, fontSize: 14, color: "var(--text-primary)" }}>{vettingPreview.name}</span>
+                      {vettingPreview.version && <span style={{ fontSize: 11, color: "var(--text-muted)" }}>v{vettingPreview.version}</span>}
+                      {vettingPreview.author && <span style={{ fontSize: 11, color: "var(--text-muted)" }}>— {vettingPreview.author}</span>}
+                      <span style={{ fontSize: 11, color: "var(--text-muted)", background: "var(--bg-tertiary)", padding: "1px 6px", borderRadius: 8, border: "1px solid var(--border)" }}>
+                        {vetting.kind === "clawhub" ? "🛒 ClawHub" : "🔗 URL"}
+                      </span>
+                    </div>
+                    <p style={{ fontSize: 12, color: "var(--text-secondary)", margin: "6px 0 0", lineHeight: 1.5 }}>
+                      {vettingPreview.description || t("skills.noDescription")}
+                    </p>
+                  </div>
+
+                  {/* High-risk permission warning */}
+                  {vettingPreview.high_risk && (
+                    <div style={{ fontSize: 12, color: "#f0ad4e", background: "rgba(240,173,78,0.12)", borderLeft: "3px solid #f0ad4e", padding: "8px 10px" }}>
+                      ⚠ {t("skills.vettingHighRisk")}
+                    </div>
+                  )}
+                  {!vettingPreview.compat.compatible && (
+                    <div style={{ fontSize: 12, color: "#ff6b6b", background: "rgba(220,53,69,0.12)", borderLeft: "3px solid #dc3545", padding: "8px 10px" }}>
+                      ✗ {t("skills.compatFail")}: {vettingPreview.compat.issues.join("; ")}
+                    </div>
+                  )}
+                  {vettingPreview.compat.compatible && vettingPreview.compat.warnings.length > 0 && (
+                    <div style={{ fontSize: 12, color: "#f0ad4e", background: "rgba(240,173,78,0.08)", padding: "8px 10px" }}>
+                      ⚠ {vettingPreview.compat.warnings.join("; ")}
+                    </div>
+                  )}
+
+                  {/* Requested surface: permissions / tools / deps */}
+                  {(vettingPreview.permissions.length > 0 || vettingPreview.tools.length > 0 || vettingPreview.dependencies.length > 0) && (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      {vettingPreview.permissions.length > 0 && (
+                        <div style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
+                          <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 76, flexShrink: 0 }}>{t("skills.vettingPermissions")}</span>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                            {vettingPreview.permissions.map((p) => (
+                              <span key={p} style={{ fontSize: 10, color: isVettingRisky(p) ? "#f0ad4e" : "var(--text-secondary)", background: "var(--bg-tertiary)", border: "1px solid var(--border)", padding: "1px 6px", borderRadius: 8 }}>
+                                {p}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {vettingPreview.tools.length > 0 && (
+                        <div style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
+                          <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 76, flexShrink: 0 }}>{t("skills.vettingTools")}</span>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                            {vettingPreview.tools.map((tool) => (
+                              <span key={tool} style={{ fontSize: 10, color: "var(--text-secondary)", background: "var(--bg-tertiary)", border: "1px solid var(--border)", padding: "1px 6px", borderRadius: 8 }}>
+                                {tool}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {vettingPreview.dependencies.length > 0 && (
+                        <div style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
+                          <span style={{ fontSize: 11, color: "var(--text-muted)", minWidth: 76, flexShrink: 0 }}>{t("skills.vettingDeps")}</span>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                            {vettingPreview.dependencies.map((dep) => (
+                              <span key={dep} style={{ fontSize: 10, color: "var(--text-secondary)", background: "var(--bg-tertiary)", border: "1px solid var(--border)", padding: "1px 6px", borderRadius: 8 }}>
+                                📦 {dep}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Body preview */}
+                  <div>
+                    <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>
+                      {t("skills.vettingBody", { shown: vettingPreview.body_preview.length, total: vettingPreview.body_total_chars })}
+                    </div>
+                    <pre
+                      style={{ fontSize: 11, lineHeight: 1.5, color: "var(--text-secondary)", background: "var(--bg-tertiary)", border: "1px solid var(--border)", borderRadius: 6, padding: 10, margin: 0, maxHeight: 200, overflowY: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+                    >
+                      {vettingPreview.body_preview}
+                    </pre>
+                  </div>
+                </>
+              )}
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+                <button
+                  className="btn btn-secondary"
+                  onClick={() => setVetting(null)}
+                  disabled={vettingConfirming}
+                >
+                  {t("common.cancel")}
+                </button>
+                <button
+                  className={`btn ${vettingPreview?.high_risk || vettingPreview?.compat.compatible === false ? "btn-secondary" : "btn-primary"}`}
+                  onClick={confirmVetting}
+                  disabled={vettingLoading || !!vettingError || !vettingPreview || vettingConfirming || vettingPreview?.compat.compatible === false}
+                >
+                  {vettingConfirming ? t("skills.installing") : t("skills.vettingConfirm")}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Tab switcher */}
         <div style={{ display: "flex", gap: 4, marginBottom: 20, borderBottom: "1px solid var(--border)", paddingBottom: 0 }}>
@@ -1143,6 +1399,9 @@ export default function Skills({ onNavigateTab }: SkillsProps = {}) {
               {hubResults.map((skill) => {
                 const isInstalling = hubInstalling === skill.slug;
                 const incompatible = skill.compatible === false;
+                const alreadyInstalled = installedNameSet.has(
+                  (skill.name || skill.slug).trim().toLowerCase(),
+                );
                 return (
                   <div
                     key={skill.slug}
@@ -1177,6 +1436,12 @@ export default function Skills({ onNavigateTab }: SkillsProps = {}) {
                           )}
                           {skill.compatible === null && skill.skill_url && (
                             <span style={{ fontSize: 10, color: "var(--text-muted)", flexShrink: 0 }}>…</span>
+                          )}
+                          {/* Step6/6b: already-installed marker */}
+                          {alreadyInstalled && (
+                            <span style={{ fontSize: 10, color: "var(--accent)", background: "color-mix(in srgb, var(--accent) 14%, transparent)", padding: "1px 6px", borderRadius: 8, flexShrink: 0 }}>
+                              {t("skills.installedBadge")}
+                            </span>
                           )}
                         </div>
                         <p style={{ fontSize: 12, color: "var(--text-secondary)", margin: 0, lineHeight: 1.4 }}>

@@ -2,6 +2,56 @@ import type { BuiltinToolInfo } from "../services/tauri";
 
 export type SkillMarketSource = "anthropic-official" | "openai-curated";
 
+/** Step6/6d: guided prompt for creating a brand-new skill through chat.
+ *  Routes the agent through `skill_manage create` (draft) → edit → the
+ *  user promotes it in the Evolution tab, keeping humans in the loop. */
+export function buildSkillCreatorPrompt(
+  tools: BuiltinToolInfo[],
+  language: "zh" | "en",
+): string {
+  const toolSurface = formatToolSurface(tools);
+  if (language === "zh") {
+    return `请作为 Piscis 技能创建向导，通过对话引导我创建一个新技能，并直接开始执行（无需等待我确认）。
+
+## 工作流程
+1. 先问我三个问题（一次问完）：
+   - 这个技能要解决什么重复性任务？（场景与输入输出）
+   - 它需要哪些工具/依赖？（对照下方工具面，缺失的要说明）
+   - 触发条件是什么？（用户说什么话 / 什么场景应自动想起它）
+2. 根据我的回答，使用 \`skill_manage\` 的 \`create\` 生成草稿（draft），填写规范 frontmatter：name、description、tools、triggers。
+3. 正文按「何时用 / 步骤 / 验收标准」组织；每一步只引用下方真实存在的工具，不得编造。
+4. 完成后用 \`skill_manage\` 的 \`list\` 确认草稿存在，并提示我到「技能 → 进化」标签页审阅并晋升（promote）。
+5. 如果我中途给出新的需求变化，用 \`skill_manage\` 的 \`patch\` 增量修改，不要重建。
+
+## Piscis 可用工具面（当前实例）
+${toolSurface}
+
+## 约束
+- 只创建草稿（draft），不要直接安装或修改已安装技能。
+- 不要编造本机不存在的工具或 MCP。
+- 全程使用我与你对话的语言（中文）。`;
+  }
+  return `Act as the Piscis skill creation wizard. Guide me through creating a new skill via conversation, then start executing immediately (no confirmation needed).
+
+## Workflow
+1. First ask me three questions in one message:
+   - What repetitive task should this skill solve? (inputs/outputs)
+   - Which tools/dependencies does it need? (check against the tool surface below; call out anything missing)
+   - What should trigger it? (what the user says / when it should be recalled)
+2. Based on my answers, use \`skill_manage\` \`create\` to generate a draft with proper frontmatter: name, description, tools, triggers.
+3. Structure the body as "When to use / Steps / Acceptance criteria"; reference only tools that actually exist below.
+4. Finish by using \`skill_manage\` \`list\` to confirm the draft exists, and tell me to review + promote it in the Skills → Evolution tab.
+5. If requirements change mid-conversation, use \`skill_manage\` \`patch\` for incremental edits instead of recreating.
+
+## Piscis tool surface (this instance)
+${toolSurface}
+
+## Constraints
+- Only create drafts; never install or modify installed skills.
+- Do not invent tools or MCP servers that are not listed above.
+- Reply in the language I am using (English).`;
+}
+
 export interface SkillAdaptationTarget {
   market: SkillMarketSource;
   bundleName: string;

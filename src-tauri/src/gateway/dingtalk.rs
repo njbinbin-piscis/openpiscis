@@ -193,9 +193,30 @@ impl DingtalkChannel {
         let data = serde_json::from_str::<serde_json::Value>(data_str)
             .map_err(|e| anyhow::anyhow!("Invalid DingTalk callback payload JSON: {}", e))?;
 
-        if data["msgtype"].as_str() != Some("text") {
-            return Ok(());
-        }
+        let msgtype = data["msgtype"].as_str().unwrap_or("text");
+        // IM-C2: non-text messages used to be dropped silently, leaving the
+        // sender without any reply. Mirror feishu/wecom and pass a readable
+        // placeholder through so the agent can acknowledge it.
+        let text_content = match msgtype {
+            "text" => data["text"]["content"]
+                .as_str()
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
+            "picture" | "image" => "[图片消息]".to_string(),
+            "voice" => "[语音消息]".to_string(),
+            "video" => "[视频消息]".to_string(),
+            "file" => {
+                let name = data["fileName"].as_str().unwrap_or("");
+                format!("[文件: {}]", name)
+            }
+            "richText" => data["richText"]["content"]
+                .as_str()
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
+            other => format!("[{}消息]", other),
+        };
 
         let sender_user_id = data["senderStaffId"]
             .as_str()
@@ -214,11 +235,6 @@ impl DingtalkChannel {
             .to_string();
         let session_webhook = data["sessionWebhook"].as_str();
         let msg_id = data["msgId"].as_str().unwrap_or(message_id).to_string();
-        let text_content = data["text"]["content"]
-            .as_str()
-            .unwrap_or_default()
-            .trim()
-            .to_string();
         let is_group = data["conversationType"].as_str() == Some("2");
         let group_name = data["conversationTitle"].as_str().map(String::from);
         let create_at = data["createAt"].as_u64().unwrap_or(0);

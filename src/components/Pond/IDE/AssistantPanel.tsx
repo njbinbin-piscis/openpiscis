@@ -268,10 +268,10 @@ export default function AssistantPanel({
 
   const handlePermissionResponse = useCallback(async (approved: boolean) => {
     if (!permissionRequest) return;
-    const { requestId } = permissionRequest;
+    const { requestId, toolName, description } = permissionRequest;
     setPermissionRequest(null);
     try {
-      await permissionApi.respond(requestId, approved);
+      await permissionApi.respond(requestId, approved, { toolName, description });
       append({
         kind: "info",
         text: approved

@@ -6,6 +6,31 @@ This project follows [Semantic Versioning](https://semver.org/) and
 
 ---
 
+## [0.8.72] - 2026-11-29
+
+### Added
+
+- **Event-level IM notifications**: pool events (todo completed, needs-review approval, collaboration timeouts) now fan out to the origin pool's IM binding channel via a new `im_notification_for_event` hook on the desktop event sink.
+- **Gateway send retries**: every channel `send()` retries up to 3 times with 1s/3s back-off instead of silently dropping the first failure.
+- **Health-check restart**: a stuck channel listener detected by the health check now restarts through the normal reconnect path instead of hanging forever.
+- **Skill install vetting dialog**: installing from a URL or ClawHub first opens a read-only preview (`preview_skill_install`) showing permissions, tools, dependencies, a SKILL.md body preview and the compatibility verdict — nothing is written until you approve. High-risk permission requests get a warning banner; incompatible skills cannot be confirmed.
+- **Already-installed badges** on ClawHub search results.
+- **Koi skill bindings**: per-Koi skill allowlist stored host-side (`koi_skill_bindings.json`) with a chip multi-select in the Koi editor; bound Kois get an explicit "Your Assigned Skills" section (with SKILL.md paths) injected into their task prompt. No binding = legacy runtime discovery.
+- **Create-skill-via-chat**: a "✨ Create via chat" entry on the Skills page opens a guided session (three-question wizard → `skill_manage create` draft → promote in Evolution).
+- **Three-tier permission presets** in Settings → Security: 🔒 Read-only (strict sandbox, everything asks) / 📝 Workspace write (balanced sandbox, shell still asks) / 🚀 Full access (no sandbox, no prompts, workspace scope lifted) — one click updates `policy_mode`, both confirm flags and `allow_outside_workspace`.
+- **Permission decision log**: every approve/deny made in the permission dialog is appended to a capped JSONL log (`permission_log.jsonl`, 500 entries) with tool name, description, session and timestamp; new `list_permission_log` / `clear_permission_log` commands.
+
+### Fixed
+
+- **DingTalk inbound**: non-text messages now pass through with a placeholder instead of being dropped, and group vs. private is correctly detected.
+- **Telegram send**: the API response is validated (`error_for_status`) so auth/quota failures surface as descriptive errors instead of silent no-ops.
+
+### Changed
+
+- Long-tail IM channels (Slack/Discord/Teams/Matrix) stay outbound-only; capability matrix documented in `engine-upgrade-analysis/IM_CAPABILITY_MATRIX.md`. UI labels already mark them "send only".
+
+---
+
 ## [0.8.71] - 2026-11-28
 
 ### Added

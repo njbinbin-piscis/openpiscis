@@ -1058,6 +1058,160 @@ pub async fn check_skill_compat(
     Ok(check_skill_compatibility(&skill).await)
 }
 
+/// Vetting preview: fetch + parse a skill WITHOUT installing it (Step6/6a).///
+/// Returns everything the install-confirmation dialog needs to show the
+/// user what they are about to approve: identity, requested permissions,
+/// tools/dependencies, a truncated body preview, and the compatibility
+/// verdict. Nothing is written to disk or the database.
+#[derive(serde::Serialize)]
+pub struct SkillInstallPreview {
+    pub name: String,
+    pub description: String,
+    pub version: String,
+    pub author: String,
+    pub source: String,
+    pub permissions: Vec<String>,
+    pub tools: Vec<String>,
+    pub dependencies: Vec<String>,
+    pub triggers: Vec<String>,
+    pub platform: Vec<String>,
+    /// First N chars of the SKILL.md body (frontmatter stripped).
+    pub body_preview: String,
+    pub body_total_chars: usize,
+    pub compat: crate::skills::loader::CompatibilityCheck,
+    /// True when any requested permission looks privileged (file/shell/network
+    /// write classes) — drives the dialog's warning banner.
+    pub high_risk: bool,
+}
+
+const PREVIEW_BODY_CHARS: usize = 2000;
+
+/// Fetch raw SKILL.md content for a source (URL / local path / clawhub slug)
+/// without any side effects. Shared by the preview command.
+async fn fetch_skill_content(source: &str) -> Result<(String, String), String> {
+    // ClawHub slug form: `clawhub:<slug>` — resolve via the file endpoint.
+    if let Some(slug) = source.strip_prefix("clawhub:") {
+        if !slug
+            .chars()
+            .all(|c| c.is_alphanumeric() || c == '-' || c == '_' || c == '.')
+        {
+            return Err(format!("无效的技能 slug：'{}'", slug));
+        }
+        let url = format!("{}/api/v1/skills/{}/file?path=SKILL.md", CLAWHUB_API, slug);
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(30))
+            .user_agent("Piscis-Desktop/1.0")
+            .build()
+            .map_err(|e| e.to_string())?;
+        let resp = clawhub_get_with_retry(&client, &url, 3)
+            .await
+            .map_err(|e| format!("下载失败：{}", e))?;
+        if !resp.status().is_success() {
+            return Err(format!(
+                "ClawHub：HTTP {} when fetching '{}'",
+                resp.status(),
+                slug
+            ));
+        }
+        let text = resp.text().await.map_err(|e| e.to_string())?;
+        return Ok((text, format!("clawhub:{}", slug)));
+    }
+
+    if source.starts_with("http://") || source.starts_with("https://") {
+        let blocked = [
+            "localhost",
+            "127.0.0.1",
+            "0.0.0.0",
+            "192.168.",
+            "10.",
+            "172.",
+        ];
+        for pat in blocked {
+            if source.contains(pat) {
+                return Err(format!("Blocked URL: '{}'", source));
+            }
+        }
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(15))
+            .build()
+            .map_err(|e| e.to_string())?;
+        let resp = client
+            .get(source)
+            .header("User-Agent", "Piscis-Desktop/1.0")
+            .send()
+            .await
+            .map_err(|e| format!("Download failed: {}", e))?;
+        if !resp.status().is_success() {
+            return Err(format!("HTTP {} when fetching: {}", resp.status(), source));
+        }
+        let text = resp.text().await.map_err(|e| e.to_string())?;
+        return Ok((text, source.to_string()));
+    }
+
+    let text = tokio::fs::read_to_string(source)
+        .await
+        .map_err(|e| format!("Failed to read '{}': {}", source, e))?;
+    Ok((text, source.to_string()))
+}
+
+fn is_high_risk_permission(permission: &str) -> bool {
+    let p = permission.trim().to_ascii_lowercase();
+    const RISKY: [&str; 12] = [
+        "shell",
+        "exec",
+        "command",
+        "process",
+        "write",
+        "delete",
+        "remove",
+        "filesystem",
+        "file_system",
+        "network",
+        "http",
+        "all",
+    ];
+    RISKY.iter().any(|k| p.contains(k))
+}
+
+/// Preview an install candidate for vetting (read-only).
+/// `source` accepts: `clawhub:<slug>` | `https://…` | local file path.
+#[tauri::command]
+pub async fn preview_skill_install(source: String) -> Result<SkillInstallPreview, String> {
+    let (content, resolved_source) = fetch_skill_content(&source).await?;
+
+    let loader = crate::skills::loader::SkillLoader::new(std::path::Path::new("."));
+    let skill = loader
+        .parse_skill_from_content(&content)
+        .map_err(|e| format!("Failed to parse SKILL.md: {}", e))?;
+
+    let compat = check_skill_compatibility(&skill).await;
+    let high_risk = skill.permissions.iter().any(|p| is_high_risk_permission(p));
+
+    let body: String = skill
+        .instructions
+        .chars()
+        .take(PREVIEW_BODY_CHARS)
+        .collect();
+    let body_total_chars = skill.instructions.chars().count();
+
+    Ok(SkillInstallPreview {
+        name: skill.name.clone(),
+        description: skill.description.clone(),
+        version: skill.version.clone(),
+        author: skill.author.clone(),
+        source: resolved_source,
+        permissions: skill.permissions.clone(),
+        tools: skill.tools.clone(),
+        dependencies: skill.dependencies.clone(),
+        triggers: skill.triggers.clone(),
+        platform: skill.platform.clone(),
+        body_preview: body,
+        body_total_chars,
+        compat,
+        high_risk,
+    })
+}
+
 /// Install a skill from ClawHub by slug.
 /// Fetches SKILL.md via `/api/v1/skills/<slug>/file?path=SKILL.md`,
 /// falls back to the zip download if the file endpoint fails.
@@ -1279,4 +1433,49 @@ async fn enrich_triggers_with_llm(
         merged.len()
     );
     Ok(())
+}
+
+// ─── Per-Koi skill bindings (Step6/6c) ───────────────────────────────────
+
+fn koi_bindings_dir(state: &State<'_, AppState>) -> std::path::PathBuf {
+    state
+        .app_handle
+        .path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::path::PathBuf::from(".piscis"))
+}
+
+/// Return the full koi_id → skill-name allowlist map.
+#[tauri::command]
+pub fn list_koi_skill_bindings(
+    state: State<'_, AppState>,
+) -> Result<crate::skills::koi_bindings::KoiSkillBindings, String> {
+    Ok(crate::skills::koi_bindings::load_bindings(
+        &koi_bindings_dir(&state),
+    ))
+}
+
+/// Replace one Koi's bound skill list. Empty list removes the entry
+/// (falling back to runtime skill discovery).
+#[tauri::command]
+pub fn set_koi_skill_bindings(
+    state: State<'_, AppState>,
+    koi_id: String,
+    skills: Vec<String>,
+) -> Result<crate::skills::koi_bindings::KoiSkillBindings, String> {
+    let koi_id = koi_id.trim().to_string();
+    if koi_id.is_empty() {
+        return Err("koi_id must not be empty".into());
+    }
+    let dir = koi_bindings_dir(&state);
+    let mut bindings = crate::skills::koi_bindings::load_bindings(&dir);
+    let normalized = crate::skills::koi_bindings::normalize_skills(&skills);
+    if normalized.is_empty() {
+        bindings.remove(&koi_id);
+    } else {
+        bindings.insert(koi_id, normalized);
+    }
+    crate::skills::koi_bindings::save_bindings(&dir, &bindings)
+        .map_err(|e| format!("Failed to save bindings: {}", e))?;
+    Ok(bindings)
 }

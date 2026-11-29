@@ -310,6 +310,12 @@ const zh = {
     taskTimeoutKoiHelp:
       "0 = 继续继承项目或系统默认值；适合为慢角色单独放宽执行时间。",
     taskTimeoutStatTooltip: "默认任务超时",
+    // 技能绑定（Step6/6c）
+    skillsBinding: "🧩 绑定技能",
+    skillsBindingHelp:
+      "选择该 Koi 优先使用的技能。留空 = 运行时通过 skill_list 自主发现（原行为）。",
+    skillsBindingEmpty: "尚未安装任何技能——请先在“技能”页安装。",
+    skillsBindingSaveFailed: "Koi 已保存，但技能绑定写入失败：{{error}}",
     statMemoryTitle: "记忆详情",
     statTodoTitle: "待办详情",
     statLoading: "加载中…",
@@ -948,6 +954,22 @@ model = "default"`,
     promoteSuccess: "已晋升技能：{{name}}",
     discardSuccess: "已丢弃草稿：{{name}}",
     evolutionFailed: "操作失败：{{error}}",
+    // 安装前审核弹窗（Step6）
+    vettingTitle: "安装前审核",
+    vettingLoading: "正在获取技能清单…",
+    vettingPreviewFailed: "预览失败——未安装任何内容：{{error}}",
+    vettingHighRisk: "该技能申请了高权限（shell / 网络 / 写入）。请先审阅下方内容再批准。",
+    vettingPermissions: "权限",
+    vettingTools: "工具",
+    vettingDeps: "依赖",
+    vettingBody: "SKILL.md 预览（{{shown}} / {{total}} 字符）",
+    vettingConfirm: "批准并安装",
+    installedBadge: "已安装",
+    // 对话造技能入口（Step6/6d）
+    createViaChat: "对话造技能",
+    createViaChatHint: "打开引导式对话，自动起草新的 SKILL.md",
+    creating: "打开中…",
+    createSessionFailed: "打开技能创建会话失败：{{error}}",
   },
 
   // 定时任务
@@ -1114,6 +1136,16 @@ model = "default"`,
 
     // 安全
     security: "安全",
+    // 权限预设（Step7/7a）
+    presetTitle: "权限预设",
+    presetDesc: "一键组合沙箱策略、确认开关与工作区范围；下方单项开关仍可单独调整。",
+    preset_readonly: "只读",
+    preset_readonly_desc: "严格沙箱；Shell 与文件写入每次都询问。",
+    preset_workspace: "工作区写入",
+    preset_workspace_desc: "平衡沙箱；允许文件写入，Shell 仍需确认。",
+    preset_full: "完全访问",
+    preset_full_desc: "无沙箱、无确认，并放开工作区限制。",
+    presetActive: "当前",
     confirmShell: "确认 Shell 命令",
     confirmShellDesc: "执行 Shell 命令前询问确认",
     confirmFileWrite: "确认文件写入",

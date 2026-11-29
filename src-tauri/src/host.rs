@@ -254,7 +254,103 @@ impl PoolEventSink for DesktopEventSink {
         for (name, payload) in pool_event_envelopes(event) {
             let _ = self.app.emit(&name, payload);
         }
+        // IM1: event-level outbound push. The frontend fan-out above never
+        // reaches the gateway, so without this hook todo completion /
+        // review-needed / coordinator timeouts are invisible to users who
+        // interact with Piscis over IM (only the 120s heartbeat poll
+        // catches escalations). Fire-and-forget: notification failures must
+        // not disturb the event stream.
+        self.fan_out_to_im(event);
     }
+}
+
+impl DesktopEventSink {
+    /// Build the IM notification (if any) for a pool event and dispatch it
+    /// against the pool's origin IM binding. Runs on the async runtime so
+    /// the synchronous `emit_pool` contract is preserved.
+    fn fan_out_to_im(&self, event: &PoolEvent) {
+        let request = match im_notification_for_event(event) {
+            Some(r) => r,
+            None => return,
+        };
+        let app = self.app.clone();
+        tauri::async_runtime::spawn(async move {
+            let state = app.state::<AppState>();
+            let origin_binding = {
+                let db = state.db.lock().await;
+                db.get_pool_session(request.pool_id.as_deref().unwrap_or_default())
+                    .ok()
+                    .flatten()
+                    .and_then(|p| p.origin_im_binding_key)
+            };
+            let Some(binding_key) = origin_binding else {
+                // Pool not born from an IM conversation — no known target.
+                return;
+            };
+            let request =
+                request.add_target(crate::notify::NotificationTarget::im_binding(binding_key));
+            let deps = crate::notify::NotifierDeps::from_state(&state);
+            for outcome in crate::notify::dispatch_notification(&deps, request).await {
+                if !outcome.delivered {
+                    tracing::warn!(
+                        "pool event IM notify failed for {}: {}",
+                        outcome.target.to_token(),
+                        outcome.detail
+                    );
+                }
+            }
+        });
+    }
+}
+
+/// Pure decision: which pool events deserve an IM push, and with what
+/// title/message/level. Kept separate from the dispatch so it can be unit
+/// tested without an [`AppHandle`].
+pub fn im_notification_for_event(event: &PoolEvent) -> Option<crate::notify::NotificationRequest> {
+    use crate::notify::{NotificationLevel, NotificationRequest};
+    use piscis_core::host::TodoChangeAction;
+
+    let req = match event {
+        PoolEvent::TodoChanged {
+            pool_id,
+            action,
+            todo,
+        } => {
+            if *action == TodoChangeAction::Completed {
+                NotificationRequest::new(
+                    "✅ 任务完成",
+                    format!("{} · {}", todo.title, todo.owner_id),
+                )
+                .with_level(NotificationLevel::Info)
+                .with_source("pool_event")
+                .with_pool(pool_id.clone())
+            } else if todo.status == "needs_review" && *action == TodoChangeAction::Updated {
+                NotificationRequest::new(
+                    "👀 任务待审批",
+                    format!("{} — 等待批准或驳回", todo.title),
+                )
+                .with_level(NotificationLevel::Warning)
+                .with_source("pool_event")
+                .with_pool(pool_id.clone())
+            } else {
+                return None;
+            }
+        }
+        PoolEvent::CoordinatorTimedOut { pool_id, summary } => NotificationRequest::new(
+            "⏰ 协同超时",
+            summary.latest_messages.last().cloned().unwrap_or_else(|| {
+                format!(
+                    "active={} done={} blocked={}",
+                    summary.active_todos, summary.done_todos, summary.blocked_todos
+                )
+            }),
+        )
+        .with_level(NotificationLevel::Error)
+        .with_source("pool_event")
+        .with_pool(pool_id.clone()),
+        _ => return None,
+    };
+    Some(req)
 }
 
 // ─── Notifier ----------------------------------------------------------------
