@@ -20,12 +20,13 @@ const Skills = lazy(() => import("./components/Skills"));
 const Scheduler = lazy(() => import("./components/Scheduler"));
 const Settings = lazy(() => import("./components/Settings"));
 const AuditLog = lazy(() => import("./components/AuditLog"));
+const Artifacts = lazy(() => import("./components/Artifacts"));
 const About = lazy(() => import("./components/About"));
 const Onboarding = lazy(() => import("./components/Onboarding"));
 const OverlayApp = lazy(() => import("./components/Overlay"));
 const DebugPanel = lazy(() => import("./components/Debug"));
 
-type Tab = "chat" | "memory" | "tools" | "school" | "pond" | "skills" | "scheduler" | "audit" | "settings" | "about" | "debug";
+type Tab = "chat" | "memory" | "artifacts" | "tools" | "school" | "pond" | "skills" | "scheduler" | "audit" | "settings" | "about" | "debug";
 type SchoolSubTab = "fish" | "koi";
 
 // Detect if we are running in the overlay window
@@ -238,6 +239,7 @@ function AppContent() {
     { id: "skills", label: t("nav.skills"), icon: "⚡" },
     { id: "scheduler", label: t("nav.scheduler"), icon: "⏰" },
     { id: "memory", label: t("nav.memory"), icon: "💡" },
+    { id: "artifacts", label: t("nav.artifacts"), icon: "📦" },
     { id: "audit", label: t("nav.audit"), icon: "🔍" },
     { id: "settings", label: t("nav.settings"), icon: "⚙️" },
     { id: "about", label: t("nav.about"), icon: "ℹ️" },
@@ -334,6 +336,9 @@ function AppContent() {
           )}
           {mountedTabs.has("audit") && (
             <div className="tab-panel" hidden={activeTab !== "audit"}><AuditLog /></div>
+          )}
+          {mountedTabs.has("artifacts") && (
+            <div className="tab-panel" hidden={activeTab !== "artifacts"}><Artifacts /></div>
           )}
           {mountedTabs.has("settings") && (
             <div className="tab-panel" hidden={activeTab !== "settings"}>

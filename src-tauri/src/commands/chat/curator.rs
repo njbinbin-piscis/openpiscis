@@ -282,10 +282,11 @@ async fn llm_merge_duplicates(
 
     let (provider, api_key, base_url, model, max_tokens) = {
         let s = state.settings.lock().await;
+        let rp = crate::llm_provider::resolve(&s);
         (
-            s.provider.clone(),
-            s.active_api_key().to_string(),
-            s.custom_base_url.clone(),
+            rp.provider,
+            rp.api_key,
+            rp.base_url,
             s.model.clone(),
             s.max_tokens,
         )

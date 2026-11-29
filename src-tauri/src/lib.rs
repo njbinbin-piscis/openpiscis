@@ -9,6 +9,7 @@ mod fish;
 pub mod gateway;
 pub mod headless_cli;
 pub mod host;
+pub mod llm_provider;
 
 #[cfg(test)]
 mod live_smoke;

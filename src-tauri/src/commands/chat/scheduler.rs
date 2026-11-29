@@ -700,10 +700,6 @@ pub async fn execute_task(
     }
 
     let (
-        provider,
-        model,
-        api_key,
-        base_url,
         workspace_root,
         max_tokens,
         policy_mode,
@@ -718,10 +714,6 @@ pub async fn execute_task(
     ) = {
         let s = settings.lock().await;
         (
-            s.provider.clone(),
-            s.model.clone(),
-            s.active_api_key().to_string(),
-            s.custom_base_url.clone(),
             s.workspace_root.clone(),
             s.max_tokens,
             s.policy_mode.clone(),
@@ -754,7 +746,19 @@ pub async fn execute_task(
         }
     };
 
-    if api_key.is_empty() {
+    // Step11: health-probe failover — primary first, then fallback_models
+    // candidates; a dead primary with no live backup falls through to the
+    // "API key not configured" error below.
+    let (rp, model, fallback_models) = {
+        let snapshot = settings.lock().await.clone();
+        let primary = crate::llm_provider::resolve(&snapshot);
+        let (rp, eff_model) =
+            crate::llm_provider::select_resilient_with(primary, snapshot.model.clone(), &snapshot)
+                .await;
+        (rp, eff_model, snapshot.fallback_models.clone())
+    };
+
+    if rp.api_key.is_empty() {
         warn!(
             "Scheduled task {}: API key not configured, skipping",
             task_id
@@ -774,15 +778,7 @@ pub async fn execute_task(
         flags.insert(format!("sched_{}", task_id), cancel.clone());
     }
 
-    let client = build_client(
-        &provider,
-        &api_key,
-        if base_url.is_empty() {
-            None
-        } else {
-            Some(&base_url)
-        },
-    );
+    let client = build_client(&rp.provider, &rp.api_key, rp.base_url_opt());
     let user_tools_dir: Option<std::path::PathBuf> =
         app.path().app_data_dir().map(|d| d.join("user-tools")).ok();
     let app_data_dir_s = app.path().app_data_dir().ok();
@@ -865,7 +861,7 @@ pub async fn execute_task(
     };
     let agent = HarnessConfig::for_scheduler(
         model,
-        vec![],
+        fallback_models,
         registry,
         policy,
         system_prompt,

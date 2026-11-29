@@ -323,17 +323,10 @@ async fn install_skill_from_content_sourced(
     // Spawn background task: enrich triggers with LLM (bilingual, non-blocking)
     {
         let settings = state.settings.lock().await;
-        let provider = settings.provider.clone();
-        let api_key = match settings.provider.as_str() {
-            "openai" | "custom" => settings.openai_api_key.clone(),
-            "deepseek" => settings.deepseek_api_key.clone(),
-            "qwen" | "tongyi" => settings.qwen_api_key.clone(),
-            "minimax" => settings.minimax_api_key.clone(),
-            "zhipu" => settings.zhipu_api_key.clone(),
-            "kimi" | "moonshot" => settings.kimi_api_key.clone(),
-            _ => settings.anthropic_api_key.clone(),
-        };
-        let base_url = settings.custom_base_url.clone();
+        let rp = crate::llm_provider::resolve(&settings);
+        let provider = rp.provider;
+        let api_key = rp.api_key;
+        let base_url = rp.base_url;
         let model = settings.model.clone();
         drop(settings);
 

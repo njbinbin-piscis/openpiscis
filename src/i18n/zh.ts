@@ -59,6 +59,7 @@ const zh = {
   nav: {
     chat: "会话",
     memory: "记忆",
+    artifacts: "成果",
     tools: "工具",
     fish: "小鱼",
     school: "鱼群",
@@ -72,6 +73,27 @@ const zh = {
     minimalMode: "极简模式",
     colorModeLight: "切换为浅色模式",
     colorModeDark: "切换为深色模式",
+  },
+
+  // 成果中心（全局 Artifacts 面板）
+  artifacts: {
+    title: "成果",
+    refresh: "刷新",
+    loading: "加载中…",
+    searchPlaceholder: "按名称或摘要搜索",
+    filterAll: "全部",
+    empty: "暂无成果。你产出的交付物会显示在这里。",
+    noResults: "没有符合当前筛选条件的成果。",
+    open: "打开",
+    copyPath: "复制路径",
+    export: "导出",
+    type: {
+      file: "文件",
+      image: "图片",
+      report: "报告",
+      link: "链接",
+      document: "文档",
+    },
   },
 
   // 鱼池
@@ -1100,6 +1122,10 @@ model = "default"`,
     providerZhipu: "智谱 AI（GLM / Z.AI）",
     providerKimi: "Kimi（月之暗面 Moonshot）",
     providerCustom: "自定义（OpenAI 兼容）",
+    providerOllama: "Ollama（本地）",
+    ollamaApiKeyHint: "本地 Ollama 无需 API Key，可留空。",
+    fallbackModels: "故障转移模型",
+    fallbackModelsHint: "主 provider 健康检查失败时按顺序尝试。格式：provider/model，逗号分隔。",
     model: "模型名称",
     modelPlaceholder: "模型名称",
     anthropicKey: "Anthropic API Key",

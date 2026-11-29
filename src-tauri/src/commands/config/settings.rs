@@ -523,18 +523,14 @@ pub async fn save_settings(state: State<'_, AppState>, updates: Value) -> Result
         if settings.vision_use_main_llm {
             // User chose to use main LLM as vision model — validate if vision is enabled
             if settings.vision_enabled {
-                let main_api_key = settings.active_api_key().to_string();
+                let rp = crate::llm_provider::resolve(&settings);
+                let main_api_key = rp.api_key.clone();
                 if !main_api_key.is_empty() && !settings.model.is_empty() {
-                    let main_base_url = if settings.custom_base_url.is_empty() {
-                        None
-                    } else {
-                        Some(settings.custom_base_url.as_str())
-                    };
                     match crate::commands::chat::validate_vision_model(
-                        &settings.provider,
+                        &rp.provider,
                         &main_api_key,
                         &settings.model,
-                        main_base_url,
+                        rp.base_url_opt(),
                     )
                     .await
                     {
@@ -593,6 +589,8 @@ pub async fn save_settings(state: State<'_, AppState>, updates: Value) -> Result
 
     let headless = settings.browser_headless;
     settings.save().map_err(|e| e.to_string())?;
+    // Provider/model/key changes must re-probe on the next turn (Step11).
+    crate::llm_provider::invalidate_health_cache();
     let saved = settings.clone();
     piscis_kernel::agent::loop_::sync_confirm_flags(
         &state.confirm_flags,

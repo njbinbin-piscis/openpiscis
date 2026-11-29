@@ -23,6 +23,9 @@ export interface Settings {
   kimi_api_key: string;
   provider: string;
   model: string;
+  /** Failover candidates as "provider/model" entries, tried in order when the
+   *  primary provider fails its health probe (Step11). */
+  fallback_models?: string[];
   custom_base_url: string;
   workspace_root: string;
   allow_outside_workspace: boolean;

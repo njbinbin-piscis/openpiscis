@@ -6,6 +6,21 @@ This project follows [Semantic Versioning](https://semver.org/) and
 
 ---
 
+## [0.8.73] - 2026-11-29
+
+### Added
+
+- **Memory tier distillation** (engine v0.8.82): memories roll up context → daily → core summaries on a schedule, and every Koi gains a shared repo-knowledge store injected into its task prompt.
+- **Artifacts panel**: a new top-level Artifacts tab aggregates deliverables submitted via `app_control(action="artifact_submit")` across sessions — type chips (file / image / report / link / document), name & summary search, open / copy-path / export actions, and a linked-todo badge when the submitter passes `metadata={"todo_id": ...}` (new `list_artifacts_global` command).
+- **Provider failover**: chat, headless/IM and scheduled tasks health-probe the resolved primary provider (1-token completion, 8 s timeout, 60 s decision cache) and automatically switch to the first live `fallback_models` entry (`provider/model`) when the primary is down; a new "Failover models" field in Settings edits the chain, and scheduled tasks now honour it instead of a hard-coded empty list.
+- **Ollama option**: select Ollama as the main or a named provider — the Base URL field appears pre-filled with `http://localhost:11434/v1` and the API key may stay blank.
+
+### Fixed
+
+- **Unknown provider no longer degrades silently** (the "dimrouter" incident): unknown provider names now normalize to the OpenAI-compatible path with `custom_base_url` and fall back through `openai_api_key` → kernel resolution → `anthropic_api_key`, instead of landing on an empty Anthropic key ("API key not configured"). The host-side resolver `llm_provider.rs` replaces nine call sites plus the hand-copied key table in the skills installer.
+
+---
+
 ## [0.8.72] - 2026-11-29
 
 ### Added

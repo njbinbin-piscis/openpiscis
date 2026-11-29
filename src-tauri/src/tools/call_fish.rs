@@ -187,11 +187,12 @@ When you need to wait for an external event, background process, Koi/Fish respon
             vision_api_key,
         ) = {
             let settings = state.settings.lock().await;
+            let rp = crate::llm_provider::resolve(&settings);
             (
-                settings.provider.clone(),
+                rp.provider,
                 settings.model.clone(),
-                settings.active_api_key().to_string(),
-                settings.custom_base_url.clone(),
+                rp.api_key,
+                rp.base_url,
                 settings.workspace_root.clone(),
                 settings.max_tokens,
                 settings.context_window,

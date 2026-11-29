@@ -1004,6 +1004,17 @@ pub async fn list_session_artifacts(
         .map_err(|e| e.to_string())
 }
 
+/// Cross-session artifact feed for the global Artifacts panel (Step10).
+#[tauri::command]
+pub async fn list_artifacts_global(
+    state: State<'_, AppState>,
+    limit: Option<i64>,
+) -> Result<Vec<SessionArtifact>, String> {
+    let db = state.db.lock().await;
+    db.list_all_artifacts(limit.unwrap_or(200).clamp(1, 1000))
+        .map_err(|e| e.to_string())
+}
+
 /// Send a user message and run the agent loop.
 /// Streams AgentEvents to the frontend via Tauri events.
 #[tauri::command]
@@ -1057,11 +1068,12 @@ pub async fn chat_send(
         enable_project_instructions,
     ) = {
         let settings = state.settings.lock().await;
+        let rp = crate::llm_provider::resolve(&settings);
         (
-            settings.provider.clone(),
+            rp.provider,
             settings.model.clone(),
-            settings.active_api_key().to_string(),
-            settings.custom_base_url.clone(),
+            rp.api_key,
+            rp.base_url,
             settings.workspace_root.clone(),
             settings.max_tokens,
             settings.context_window,
@@ -1272,6 +1284,20 @@ pub async fn chat_send(
     }
 
     // Build agent components
+    // Step11: health-probe failover — probe the resolved primary first, then
+    // fallback_models candidates (60s cache) so a dead primary switches to
+    // the configured backup instead of failing every turn.
+    let (provider, api_key, base_url, model) = {
+        let snapshot = state.settings.lock().await.clone();
+        let primary = crate::llm_provider::ResolvedProvider {
+            provider: provider.clone(),
+            api_key: api_key.clone(),
+            base_url: base_url.clone(),
+        };
+        let (rp, eff_model) =
+            crate::llm_provider::select_resilient_with(primary, model.clone(), &snapshot).await;
+        (rp.provider, rp.api_key, rp.base_url, eff_model)
+    };
     let client = build_client_with_timeout(
         &provider,
         &api_key,
@@ -1910,11 +1936,12 @@ pub async fn run_agent_headless(
         enable_project_instructions,
     ) = {
         let settings = state.settings.lock().await;
+        let rp = crate::llm_provider::resolve(&settings);
         (
-            settings.provider.clone(),
+            rp.provider,
             settings.model.clone(),
-            settings.active_api_key().to_string(),
-            settings.custom_base_url.clone(),
+            rp.api_key,
+            rp.base_url,
             settings.workspace_root.clone(),
             settings.max_tokens,
             settings.context_window,
@@ -2148,6 +2175,18 @@ pub async fn run_agent_headless(
     }
     persist_session_task_contract(&state.db, session_id, &effective_user_message, true).await;
 
+    // Step11: health-probe failover (same semantics as chat_send).
+    let (provider, api_key, base_url, model) = {
+        let snapshot = state.settings.lock().await.clone();
+        let primary = crate::llm_provider::ResolvedProvider {
+            provider: provider.clone(),
+            api_key: api_key.clone(),
+            base_url: base_url.clone(),
+        };
+        let (rp, eff_model) =
+            crate::llm_provider::select_resilient_with(primary, model.clone(), &snapshot).await;
+        (rp.provider, rp.api_key, rp.base_url, eff_model)
+    };
     let client = build_client_with_timeout(
         &provider,
         &api_key,
@@ -2803,7 +2842,7 @@ Every tangible output you produce in a session MUST be submitted as an artifact 
 - Any screenshot captured (`screenshot`, `browser_screenshot`, `screen_capture`) → you MUST first persist the image to a real file using the tool's own save parameter (for `screen_capture`, pass `output_path="<absolute path>"`, e.g. `<project_dir>/.piscis/screenshots/shot_<timestamp>.png`). The tool writes the bytes to disk before returning. THEN immediately call `app_control(action="artifact_submit", artifact_name=<label>, path=<the same output_path>, artifact_type="image", content_summary=<1-line>). `screen_capture` returns only base64 when no `output_path` is given — that base64 is NOT a file on disk and `artifact_submit` cannot accept it. Never tell the user you have saved a screenshot unless you actually called `screen_capture` with `output_path` and received the "Saved to disk:" confirmation.
 - Any web resource you retrieved or referenced as the primary deliverable (a fetched report, a published URL, a documentation link) → `artifact_type="link"`, `url=<URL>`.
 - Any analysis / report / plan you produce primarily as prose in chat → `artifact_type="report"`, `content_summary=<concise summary>`; if you also wrote it to a file, use the file path as above instead.
-- When a Koi working under your coordination completes a todo and reports file paths in `pool_chat`, submit each concrete file path as an artifact on the user-facing session so the deliverable surfaces to the Artifacts panel.
+- When a Koi working under your coordination completes a todo and reports file paths in `pool_chat`, submit each concrete file path as an artifact on the user-facing session so the deliverable surfaces to the Artifacts panel. If the output belongs to a specific Koi todo, also pass `metadata={{"todo_id": "<todo id>"}}` so the panel can link the artifact back to that task.
 
 ### How to submit
 - Tool: `app_control(action="artifact_submit", artifact_name=..., [path|uri|url]=..., artifact_type=..., content_summary=...)`.

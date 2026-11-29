@@ -358,20 +358,22 @@ impl CallKoiTool {
                         )
                     } else {
                         // Provider id set but not found — fall back to global
+                        let rp = crate::llm_provider::resolve(&settings);
                         (
-                            settings.provider.clone(),
+                            rp.provider,
                             settings.model.clone(),
-                            settings.active_api_key().to_string(),
-                            settings.custom_base_url.clone(),
+                            rp.api_key,
+                            rp.base_url,
                             settings.max_tokens,
                         )
                     }
                 } else {
+                    let rp = crate::llm_provider::resolve(&settings);
                     (
-                        settings.provider.clone(),
+                        rp.provider,
                         settings.model.clone(),
-                        settings.active_api_key().to_string(),
-                        settings.custom_base_url.clone(),
+                        rp.api_key,
+                        rp.base_url,
                         settings.max_tokens,
                     )
                 };

@@ -59,6 +59,7 @@ const en = {
   nav: {
     chat: "Chat",
     memory: "Memory",
+    artifacts: "Artifacts",
     tools: "Tools",
     fish: "Fish",
     school: "School",
@@ -72,6 +73,27 @@ const en = {
     minimalMode: "Minimal Mode",
     colorModeLight: "Switch to light mode",
     colorModeDark: "Switch to dark mode",
+  },
+
+  // Global Artifacts panel
+  artifacts: {
+    title: "Artifacts",
+    refresh: "Refresh",
+    loading: "Loading…",
+    searchPlaceholder: "Search by name or summary",
+    filterAll: "All",
+    empty: "No artifacts yet. Deliverables you produce will surface here.",
+    noResults: "No artifacts match the current filters.",
+    open: "Open",
+    copyPath: "Copy path",
+    export: "Export",
+    type: {
+      file: "File",
+      image: "Image",
+      report: "Report",
+      link: "Link",
+      document: "Document",
+    },
   },
 
   // Pond
@@ -1100,6 +1122,10 @@ model = "default"`,
     providerZhipu: "Zhipu AI (GLM / Z.AI)",
     providerKimi: "Kimi (Moonshot AI)",
     providerCustom: "Custom (OpenAI compatible)",
+    providerOllama: "Ollama (local)",
+    ollamaApiKeyHint: "Local Ollama needs no API key — leave blank.",
+    fallbackModels: "Failover models",
+    fallbackModelsHint: "Tried in order when the primary provider fails its health check. Format: provider/model, comma separated.",
     model: "Model",
     modelPlaceholder: "Model name",
     anthropicKey: "Anthropic API Key",

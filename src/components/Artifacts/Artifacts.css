@@ -1,0 +1,121 @@
+/* Global Artifacts panel (Step10). Card styles (.artifact-card etc.) are
+   shared with the Chat-side panel via Chat.css; this file only adds the
+   page-level layout, filter chips and card action rows. */
+
+.artifacts-page {
+  padding: 20px 24px;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.artifacts-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.artifacts-toolbar h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.artifacts-search {
+  flex: 1;
+  max-width: 360px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(128, 128, 128, 0.35));
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+}
+
+.artifacts-refresh {
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(128, 128, 128, 0.35));
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.artifacts-refresh:hover {
+  border-color: var(--accent, #7c5cff);
+}
+
+.artifacts-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.artifacts-chip {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border, rgba(128, 128, 128, 0.35));
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.artifacts-chip.active {
+  background: var(--accent, #7c5cff);
+  border-color: transparent;
+  color: #fff;
+}
+
+.artifacts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 12px;
+}
+
+.artifacts-empty {
+  padding: 40px 16px;
+  text-align: center;
+  opacity: 0.7;
+  font-size: 13px;
+}
+
+.artifacts-error {
+  padding: 16px;
+  text-align: center;
+  color: #e5484d;
+  font-size: 13px;
+}
+
+.artifact-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.artifact-actions button {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 1px solid var(--border, rgba(128, 128, 128, 0.35));
+  background: transparent;
+  color: inherit;
+}
+
+.artifact-actions button:hover {
+  border-color: var(--accent, #7c5cff);
+}
+
+.artifact-todo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  background: rgba(124, 92, 255, 0.15);
+  color: var(--accent, #7c5cff);
+}

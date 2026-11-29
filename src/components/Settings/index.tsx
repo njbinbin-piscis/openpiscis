@@ -637,6 +637,7 @@ export default function Settings({ theme, setTheme, onOpenTools }: SettingsProps
               <option value="minimax">{t("settings.providerMinimax")}</option>
               <option value="zhipu">{t("settings.providerZhipu")}</option>
               <option value="kimi">{t("settings.providerKimi")}</option>
+              <option value="ollama">{t("settings.providerOllama")}</option>
               <option value="custom">{t("settings.providerCustom")}</option>
             </select>
           </div>
@@ -652,6 +653,7 @@ export default function Settings({ theme, setTheme, onOpenTools }: SettingsProps
                 form.provider === "minimax" ? "MiniMax-M2.5" :
                 form.provider === "zhipu" ? "glm-5" :
                 form.provider === "kimi" ? "kimi-k2.5" :
+                form.provider === "ollama" ? "qwen3:8b" :
                 t("settings.modelPlaceholder")
               }
             />
@@ -833,21 +835,35 @@ export default function Settings({ theme, setTheme, onOpenTools }: SettingsProps
             </div>
           )}
 
-          {form.provider === "custom" && (
+          {(form.provider === "custom" || form.provider === "ollama") && (
             <>
               <div className="form-group">
                 <label className="label">{t("settings.customApiKey")}</label>
                 <input className="input" type={showKeys ? "text" : "password"} value={form.openai_api_key ?? ""}
                   onChange={(e) => update("openai_api_key", e.target.value)} placeholder="API Key" />
-                <p className="field-hint" style={{ marginTop: 4 }}>{t("settings.customApiKeyHint")}</p>
+                <p className="field-hint" style={{ marginTop: 4 }}>
+                  {form.provider === "ollama" ? t("settings.ollamaApiKeyHint") : t("settings.customApiKeyHint")}
+                </p>
               </div>
               <div className="form-group">
                 <label className="label">{t("settings.customBaseUrl")}</label>
                 <input className="input" value={form.custom_base_url ?? ""} onChange={(e) => update("custom_base_url", e.target.value)}
-                  placeholder={t("settings.customBaseUrlPlaceholder")} />
+                  placeholder={form.provider === "ollama" ? "http://localhost:11434/v1" : t("settings.customBaseUrlPlaceholder")} />
               </div>
             </>
           )}
+
+          {/* Failover chain (Step11): tried in order when the primary provider fails its health probe. */}
+          <div className="form-group">
+            <label className="label">{t("settings.fallbackModels")}</label>
+            <input
+              className="input"
+              value={(form.fallback_models ?? []).join(", ")}
+              onChange={(e) => update("fallback_models", e.target.value.split(",").map((s) => s.trim()).filter(Boolean))}
+              placeholder="openai/gpt-4o, anthropic/claude-sonnet-4-5"
+            />
+            <span className="hint">{t("settings.fallbackModelsHint")}</span>
+          </div>
 
           <div className="form-group">
             <label className="label">{t("settings.maxTokens")}</label>
@@ -933,6 +949,7 @@ export default function Settings({ theme, setTheme, onOpenTools }: SettingsProps
                       <option value="minimax">{t("settings.providerMinimax")}</option>
                       <option value="zhipu">{t("settings.providerZhipu")}</option>
                       <option value="kimi">{t("settings.providerKimi")}</option>
+                      <option value="ollama">{t("settings.providerOllama")}</option>
                       <option value="custom">{t("settings.providerCustom")}</option>
                     </select>
                   </div>
@@ -965,11 +982,11 @@ export default function Settings({ theme, setTheme, onOpenTools }: SettingsProps
                       </button>
                     </div>
                   </div>
-                  {llmEditForm.provider === "custom" && (
+                  {(llmEditForm.provider === "custom" || llmEditForm.provider === "ollama") && (
                     <div className="form-group" style={{ marginBottom: 0, gridColumn: "1 / -1" }}>
                       <label className="label">Base URL *</label>
                       <input className="input" value={llmEditForm.base_url} onChange={e => setLlmEditForm(f => ({ ...f, base_url: e.target.value }))}
-                        placeholder="https://api.example.com/v1" />
+                        placeholder={llmEditForm.provider === "ollama" ? "http://localhost:11434/v1" : "https://api.example.com/v1"} />
                     </div>
                   )}
                   <div className="form-group" style={{ marginBottom: 0 }}>

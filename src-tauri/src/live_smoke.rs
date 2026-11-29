@@ -146,16 +146,17 @@ async fn harness_live_smoke() {
         config_path.display()
     );
     let settings = Settings::load(&config_path).expect("load settings");
-    let api_key = settings.active_api_key().to_string();
+    let rp = crate::llm_provider::resolve(&settings);
+    let api_key = rp.api_key.clone();
     assert!(
         !api_key.is_empty(),
-        "active_api_key is empty for provider='{}'; check your config.json + .secret_key",
+        "resolved API key is empty for provider='{}'; check your config.json + .secret_key",
         settings.provider
     );
 
-    let provider = settings.provider.clone();
+    let provider = rp.provider;
     let model = settings.model.clone();
-    let base_url = settings.custom_base_url.clone();
+    let base_url = rp.base_url;
     let max_tokens = settings.max_tokens.max(2048);
     let context_window = settings.context_window;
     let read_timeout = settings.llm_read_timeout_secs.max(60);

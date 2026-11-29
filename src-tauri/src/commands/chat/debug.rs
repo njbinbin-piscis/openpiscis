@@ -1280,11 +1280,12 @@ pub async fn run_debug_scenario(
         allow_outside_workspace,
     ) = {
         let settings = state.settings.lock().await;
+        let rp = crate::llm_provider::resolve(&settings);
         (
-            settings.provider.clone(),
+            rp.provider,
             settings.model.clone(),
-            settings.active_api_key().to_string(),
-            settings.custom_base_url.clone(),
+            rp.api_key,
+            rp.base_url,
             settings.workspace_root.clone(),
             settings.max_tokens,
             settings.policy_mode.clone(),

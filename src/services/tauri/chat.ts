@@ -75,6 +75,9 @@ export const sessionsApi = {
 export const artifactsApi = {
   list: (sessionId: string, limit = 100) =>
     invoke<SessionArtifact[]>("list_session_artifacts", { sessionId, limit }),
+  /** Cross-session feed for the global Artifacts panel. */
+  listGlobal: (limit = 200) =>
+    invoke<SessionArtifact[]>("list_artifacts_global", { limit }),
   onUpdated: (sessionId: string, handler: (artifact: SessionArtifact) => void): Promise<UnlistenFn> =>
     listen<SessionArtifact>(`session_artifacts_updated_${sessionId}`, (event) => handler(event.payload)),
 };
