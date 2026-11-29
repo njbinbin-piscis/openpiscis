@@ -222,6 +222,31 @@ pub async fn assemble_koi_task_system_prompt(
         }
     };
 
+    // Step9/9c: shared project knowledge (repo memory). Every Koi sees the
+    // same curated `.agentz/REPO_MEMORY.md` digest so cross-Koi lessons are
+    // reused instead of rediscovered. Read-only injection — Koi writeback
+    // goes through the memory tool with `scope: project`.
+    let repo_memory_ctx = {
+        let ws = {
+            let settings = state.settings.lock().await;
+            settings.workspace_root.clone()
+        };
+        let rm_path = std::path::Path::new(&ws)
+            .join(".agentz")
+            .join("REPO_MEMORY.md");
+        match std::fs::read_to_string(&rm_path) {
+            Ok(content) if !content.trim().is_empty() => {
+                let body = content.trim();
+                // Skip the frontmatter-ish heading; keep the note bodies.
+                format!(
+                    "\n\n## Shared Project Knowledge\nSource: `.agentz/REPO_MEMORY.md` (curated by Piscis, shared across all Kois).\n{}\nTreat these as established facts about this repository; verify against the cited source before relying on them.",
+                    truncate_chars(body, 3000)
+                )
+            }
+            _ => String::new(),
+        }
+    };
+
     let assignment_ctx = {
         let trimmed = assignment_text.trim();
         if trimmed.is_empty() {
@@ -242,7 +267,10 @@ pub async fn assemble_koi_task_system_prompt(
         }
     };
 
-    let combined_env_ctx = format!("{}{}{}", board_state_ctx, kb_ctx, pool_chat_ctx);
+    let combined_env_ctx = format!(
+        "{}{}{}{}",
+        board_state_ctx, kb_ctx, repo_memory_ctx, pool_chat_ctx
+    );
 
     // Step6/6c: explicit skill allowlist. A Koi with bindings gets a
     // deterministic "use these skills" section; without bindings the

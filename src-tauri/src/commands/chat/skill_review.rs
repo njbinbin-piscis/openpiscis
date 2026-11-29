@@ -178,6 +178,7 @@ Tool calls this turn: {}
                 kind: mem.kind.clone(),
                 evidence_session_id: Some(session_id.clone()),
                 evidence_tool_use_id: None,
+                tier: None,
             };
             let _ = db.save_memory_structured(
                 &mem.content,

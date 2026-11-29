@@ -15,6 +15,34 @@ const KIND_LABELS: Record<string, string> = {
   open_item: "memory.kindOpenItem",
 };
 
+// Step9/9c: distillation tier presentation.
+const TIER_LABELS = {
+  context: "memory.tierContext",
+  daily: "memory.tierDaily",
+  core: "memory.tierCore",
+} as const;
+const TIER_ICONS: Record<string, string> = {
+  context: "🌱",
+  daily: "📅",
+  core: "🧱",
+};
+const TIER_BG: Record<string, string> = {
+  context: "rgba(108,117,125,0.18)",
+  daily: "rgba(13,110,253,0.15)",
+  core: "rgba(25,135,84,0.18)",
+};
+const TIER_COLOR: Record<string, string> = {
+  context: "#adb5bd",
+  daily: "#4dabf7",
+  core: "#51cf66",
+};
+// scope_type → i18n suffix (private/project/global).
+const SCOPE_KEY: Record<string, "Private" | "Project" | "Global"> = {
+  private: "Private",
+  project: "Project",
+  global: "Global",
+};
+
 function formatTs(iso?: string | null): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleString();
@@ -34,6 +62,9 @@ export default function Memory() {
   const [dreamTask, setDreamTask] = useState<ScheduledTask | null>(null);
   const [consolidating, setConsolidating] = useState(false);
   const [dreamMsg, setDreamMsg] = useState<string | null>(null);
+  // Step9/9c: tier filter + distill action.
+  const [tierFilter, setTierFilter] = useState<"all" | "context" | "daily" | "core">("all");
+  const [distilling, setDistilling] = useState(false);
 
   const loadDreamStatus = useCallback(async () => {
     try {
@@ -109,6 +140,27 @@ export default function Memory() {
     }
   };
 
+  // Step9/9c: one deterministic tier-distillation pass (no LLM needed).
+  const handleDistill = async () => {
+    setDistilling(true);
+    setError(null);
+    try {
+      const r = await memoryApi.runDistillNow();
+      setDreamMsg(
+        t("memory.distillDone", {
+          c2d: r.context_to_daily,
+          d2c: r.daily_to_core,
+        }),
+      );
+      const { memories: list } = await memoryApi.list();
+      dispatch(memoryActions.setMemories(list));
+    } catch (e) {
+      setError(t("memory.distillFailed", { error: String(e) }));
+    } finally {
+      setDistilling(false);
+    }
+  };
+
   return (
     <div className="page">
       <div className="page-header">
@@ -170,14 +222,25 @@ export default function Memory() {
                 <div style={{ marginTop: 8, fontSize: 12, color: "#28a745" }}>{dreamMsg}</div>
               )}
             </div>
-            <button
-              type="button"
-              className="btn-header btn-header-primary"
-              onClick={handleRunDream}
-              disabled={consolidating}
-            >
-              {consolidating ? t("memory.dreamRunning") : t("memory.dreamRunNow")}
-            </button>
+            <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+              <button
+                type="button"
+                className="btn-header"
+                onClick={handleDistill}
+                disabled={distilling}
+                title={t("memory.distillHint")}
+              >
+                {distilling ? t("memory.distillRunning") : t("memory.distillNow")}
+              </button>
+              <button
+                type="button"
+                className="btn-header btn-header-primary"
+                onClick={handleRunDream}
+                disabled={consolidating}
+              >
+                {consolidating ? t("memory.dreamRunning") : t("memory.dreamRunNow")}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -243,8 +306,46 @@ export default function Memory() {
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {memories.map((m) => {
+            {/* Step9/9c: tier filter tabs */}
+            <div style={{ display: "flex", gap: 6, marginBottom: 4 }}>
+              {(["all", "context", "daily", "core"] as const).map((tier) => (
+                <button
+                  key={tier}
+                  type="button"
+                  onClick={() => setTierFilter(tier)}
+                  style={{
+                    fontSize: 12,
+                    padding: "4px 12px",
+                    borderRadius: 12,
+                    cursor: "pointer",
+                    border:
+                      tierFilter === tier
+                        ? "1px solid var(--accent)"
+                        : "1px solid var(--border)",
+                    background:
+                      tierFilter === tier
+                        ? "color-mix(in srgb, var(--accent) 16%, transparent)"
+                        : "var(--bg-tertiary)",
+                    color: tierFilter === tier ? "var(--accent)" : "var(--text-secondary)",
+                  }}
+                >
+                  {tier === "all"
+                    ? t("memory.tierAll", {
+                        count: memories.length,
+                      })
+                    : `${TIER_ICONS[tier]} ${t(TIER_LABELS[tier])} (${
+                        memories.filter((m) => (m.tier ?? "context") === tier).length
+                      })`}
+                </button>
+              ))}
+            </div>
+            {memories
+              .filter(
+                (m) => tierFilter === "all" || (m.tier ?? "context") === tierFilter,
+              )
+              .map((m) => {
               const kindKey = KIND_LABELS[m.kind ?? "fact"] ?? "memory.kindFact";
+              const tier = (m.tier ?? "context") as "context" | "daily" | "core";
               return (
                 <div key={m.id} className="card memory-item">
                   <div
@@ -258,7 +359,33 @@ export default function Memory() {
                     <div style={{ flex: 1 }}>
                       <p style={{ color: "var(--text-primary)", marginBottom: 8 }}>{m.content}</p>
                       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                        <span
+                          className="badge"
+                          style={{
+                            background: TIER_BG[tier],
+                            color: TIER_COLOR[tier],
+                          }}
+                          title={t(`memory.tier${tier === "context" ? "Context" : tier === "daily" ? "Daily" : "Core"}Hint`)}
+                        >
+                          {TIER_ICONS[tier]} {t(TIER_LABELS[tier])}
+                        </span>
                         <span className="badge badge-info">{m.category}</span>
+                        {/* Step9/9c: scope + owner visibility */}
+                        <span
+                          className="badge badge-success"
+                          title={t(`memory.scope${SCOPE_KEY[m.scope_type ?? "private"] ?? "Private"}Hint`)}
+                        >
+                          {t(`memory.scope${SCOPE_KEY[m.scope_type ?? "private"] ?? "Private"}`)}
+                        </span>
+                        {m.owner_id && (
+                          <span
+                            className="badge badge-info"
+                            style={{ opacity: 0.75 }}
+                            title={t("memory.ownerHint")}
+                          >
+                            👤 {m.owner_id}
+                          </span>
+                        )}
                         <span className="badge" style={{ background: "rgba(155,89,182,0.15)", color: "#9b59b6" }}>
                           {t(kindKey)}
                         </span>

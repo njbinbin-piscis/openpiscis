@@ -1325,6 +1325,7 @@ fn run_impl() {
             commands::chat::scheduler::delete_task,
             commands::chat::scheduler::ensure_memory_consolidation_task,
             commands::chat::scheduler::run_memory_consolidation_now,
+            commands::chat::memory_distill::run_memory_distill_now,
             commands::chat::scheduler::trigger_memory_consolidation_for_session,
             commands::chat::scheduler::run_task_now,
             commands::chat::scheduler::trigger_task_by_event,

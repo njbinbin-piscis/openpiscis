@@ -4,6 +4,7 @@ pub mod curator;
 pub mod debug;
 pub mod fish;
 pub mod gateway;
+pub mod memory_distill;
 pub mod scheduler;
 pub mod skill_review;
 
@@ -4409,6 +4410,7 @@ pub async fn auto_extract_memories(
                         kind: Some(kind.to_string()),
                         evidence_session_id: Some(session_id.clone()),
                         evidence_tool_use_id: None,
+                        tier: None,
                     };
                     let _ = db.save_memory_structured(
                         content,

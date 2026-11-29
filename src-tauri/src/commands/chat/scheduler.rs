@@ -677,6 +677,22 @@ pub async fn execute_task(
         let db = db.lock().await;
         db.get_task(&task_id).ok().flatten().map(|task| task.name)
     };
+    // Step9/P2: the consolidation run also performs the deterministic
+    // tier distillation pass (context→daily→core) before the LLM half,
+    // so promotions happen on the same daily cadence.
+    if task_name.as_deref() == Some(MEMORY_CONSOLIDATION_TASK_NAME) {
+        let distill = {
+            let db = db.lock().await;
+            super::memory_distill::run_distill_pass(&db)
+        };
+        match distill {
+            Ok(r) => info!(
+                "memory distill pass: context→daily {} (scanned {}), daily→core {} (scanned {})",
+                r.context_to_daily, r.scanned_context, r.daily_to_core, r.scanned_daily
+            ),
+            Err(e) => tracing::warn!("memory distill pass failed: {}", e),
+        }
+    }
     let session_title = build_scheduler_session_title(task_name.as_deref(), &task_id);
     {
         let db = db.lock().await;

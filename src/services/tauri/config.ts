@@ -188,6 +188,12 @@ export interface Memory {
   kind?: string;
   evidence_session_id?: string | null;
   last_seen_at?: string | null;
+  /** Distillation tier (Step9): context | daily | core. */
+  tier?: string;
+  /** Owner (piscis / koi id / session id) and scope projection. */
+  owner_id?: string;
+  scope_type?: string;
+  scope_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -203,7 +209,16 @@ export const memoryApi = {
   /** Session-scoped lightweight consolidation after a long chat. */
   triggerConsolidationForSession: (sessionId: string) =>
     invoke<string>("trigger_memory_consolidation_for_session", { sessionId }),
+  /** Run one deterministic context→daily→core distillation pass. */
+  runDistillNow: () => invoke<DistillReport>("run_memory_distill_now"),
 };
+
+export interface DistillReport {
+  scanned_context: number;
+  context_to_daily: number;
+  scanned_daily: number;
+  daily_to_core: number;
+}
 
 // ---------------------------------------------------------------------------
 // Skills (+ ClawHub registry bridge)
