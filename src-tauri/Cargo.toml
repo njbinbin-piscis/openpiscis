@@ -86,12 +86,13 @@ piscis-ide-tools = { workspace = true }
 robotz-automation = { git = "https://github.com/njbinbin-piscis/RobotZ.git", rev = "v0.1.16", features = ["piscis-kernel"] }
 robotz-browser = { git = "https://github.com/njbinbin-piscis/RobotZ.git", rev = "v0.1.16", features = ["piscis-kernel"] }
 
-# Tauri
-tauri = { version = "2", features = ["tray-icon"] }
-tauri-plugin-shell = "2"
-tauri-plugin-dialog = "2"
-tauri-plugin-fs = "2"
-tauri-plugin-notification = "2"
+# Tauri — pin minor to match @tauri-apps/* npm packages (CI tauri build
+# rejects major/minor mismatches between Rust crates and NPM packages).
+tauri = { version = "=2.11", features = ["tray-icon"] }
+tauri-plugin-shell = "=2.3"
+tauri-plugin-dialog = "=2.7"
+tauri-plugin-fs = "=2.5"
+tauri-plugin-notification = "=2.3"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 
