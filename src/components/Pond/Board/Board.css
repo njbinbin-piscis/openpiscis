@@ -30,7 +30,11 @@
 .board-columns {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  /* One column per lane, auto-counted: adding a status lane must never
+     wrap to a second row (the v0.8.71 needs_review lane broke the old
+     `repeat(5, 1fr)` and pushed 已取消 onto row 2). */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(180px, 1fr);
   gap: 10px;
   min-height: 0;
   overflow-x: auto;
@@ -48,6 +52,7 @@
 
 .board-column--todo { background: rgba(99, 102, 241, 0.04); }
 .board-column--in_progress { background: rgba(245, 158, 11, 0.04); }
+.board-column--needs_review { background: rgba(168, 85, 247, 0.04); }
 .board-column--done { background: rgba(34, 197, 94, 0.04); }
 .board-column--blocked { background: rgba(239, 68, 68, 0.04); }
 .board-column--cancelled { background: rgba(107, 114, 128, 0.04); }
