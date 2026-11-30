@@ -6,6 +6,19 @@ This project follows [Semantic Versioning](https://semver.org/) and
 
 ---
 
+## [0.9.2] - 2026-11-30
+
+### Fixed
+
+- **Worktree cleanup root cause (engine `piscis-engine` v0.8.83)** — the defect behind the test1 “three-branch” checkout blockage and the pile-up of stale `koi/*` worktrees:
+  - the coordinator now only cleans up a workspace that really came from `maybe_setup_worktree` (the project-dir fallback is never treated as a worktree), so **your uncommitted changes in the main repository can no longer be auto-committed by pool cleanup**;
+  - `cleanup_worktree` refuses paths whose `.git` is not a linked-worktree file (main working trees and non-repo dirs are skipped with a warning);
+  - the `git worktree remove` step now resolves the owning repository from the worktree’s `.git` file instead of running from a non-repository parent — it previously always failed with `fatal: not a git repository`, which is why stale worktrees never cleared.
+  - Regression tests cover all three behaviors (main tree untouched, non-repo no-op, linked worktree still committed and removed).
+- Companion pins: `piscis-engine` **v0.8.83**, `RobotZ` **v0.1.18** (keeps a single `piscis-kernel` version in the dependency graph — without it the RobotZ tools fail the `Tool` trait bound).
+
+---
+
 ## [0.9.1] - 2026-11-30
 
 ### Changed
