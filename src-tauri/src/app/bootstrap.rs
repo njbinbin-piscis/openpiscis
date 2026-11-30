@@ -265,6 +265,10 @@ pub fn run() {
 fn run_impl() {
     let _log_guard = init_logging();
     install_crash_reporter();
+    // 0.9.1 identifier split: copy `%APPDATA%\com.piscis.desktop` over to
+    // `com.dimnuo.openpiscis` on first run (legacy stays for the forks).
+    // Must happen before any config/DB access below.
+    crate::app::migrate::migrate_legacy_data_dir();
     let updater_enabled = std::env::var("PISCIS_ENABLE_UPDATER").ok().as_deref() == Some("1");
 
     if !updater_enabled {
@@ -273,7 +277,7 @@ fn run_impl() {
         );
     }
 
-    let config_path = store::settings::Settings::default_config_path();
+    let config_path = crate::app::migrate::config_path();
     let allow_multiple = store::settings::Settings::load(&config_path)
         .map(|s| s.allow_multiple_instances)
         .unwrap_or(false);

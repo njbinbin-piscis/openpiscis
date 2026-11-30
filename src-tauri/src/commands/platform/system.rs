@@ -135,11 +135,22 @@ pub async fn check_runtimes(state: State<'_, AppState>) -> Result<Vec<RuntimeChe
     });
 
     // Browser (Chrome/Brave for browser automation tool)
-    // Check system Chrome/Brave first, then cached Chrome for Testing
-    let chrome_dir = dirs::data_local_dir()
-        .unwrap_or_else(|| std::path::PathBuf::from("."))
-        .join("com.piscis.desktop")
+    // Check system Chrome/Brave first, then cached Chrome for Testing.
+    // Prefer the 0.9.1 identifier's cache but keep using a legacy cache if
+    // one already exists — avoids re-downloading ~150 MB after the
+    // data-directory split (the forks' cache is read-mostly).
+    let local = || dirs::data_local_dir().unwrap_or_else(|| std::path::PathBuf::from("."));
+    let chrome_new = local().join(crate::app::migrate::IDENTIFIER).join("chrome");
+    let chrome_legacy = local()
+        .join(crate::app::migrate::LEGACY_IDENTIFIER)
         .join("chrome");
+    let chrome_dir = if chrome_new.exists() {
+        chrome_new
+    } else if chrome_legacy.exists() {
+        chrome_legacy
+    } else {
+        chrome_new
+    };
     let (browser_available, browser_version, browser_hint) =
         if let Some(sys_path) = download::find_system_chrome() {
             let name = sys_path

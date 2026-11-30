@@ -14,7 +14,7 @@ pub fn default_app_data_dir() -> std::path::PathBuf {
     dirs::data_local_dir()
         .or_else(dirs::data_dir)
         .unwrap_or_else(|| std::path::PathBuf::from("."))
-        .join("com.piscis.desktop")
+        .join(crate::app::migrate::IDENTIFIER)
 }
 
 /// Returns the platform log directory: `<data_dir>/logs`.

@@ -14,7 +14,7 @@
 //! This test is `#[ignore]`d by default — it makes real network calls.
 //! Run with explicit config:
 //! ```text
-//! $env:PISCIS_LIVE_CONFIG_DIR = "$env:APPDATA\com.piscis.desktop"
+//! $env:PISCIS_LIVE_CONFIG_DIR = "$env:APPDATA\com.dimnuo.openpiscis"
 //! $env:PISCIS_LIVE_OUT        = "C:\path\to\harness-smoke.jsonl"
 //! $env:PISCIS_LIVE_MAX_ITERS  = "20"    # optional
 //! $env:PISCIS_LIVE_TIMEOUT_S  = "600"   # optional
@@ -62,6 +62,19 @@ fn env_or(key: &str, default: &str) -> String {
         .ok()
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| default.to_string())
+}
+
+/// New identifier's config directory, falling back to the legacy location
+/// while the 0.9.1 first-run migration has not happened yet.
+fn default_config_dir() -> String {
+    let new = crate::app::migrate::data_dir();
+    if new.join("config.json").exists() {
+        new.to_string_lossy().to_string()
+    } else {
+        crate::app::migrate::legacy_data_dir()
+            .to_string_lossy()
+            .to_string()
+    }
 }
 
 fn temp_workspace(tag: &str) -> PathBuf {
@@ -132,13 +145,7 @@ async fn harness_live_smoke() {
         .ok();
 
     // ── 1. Load real settings from disk ───────────────────────────────
-    let config_dir = env_or(
-        "PISCIS_LIVE_CONFIG_DIR",
-        &format!(
-            "{}\\com.piscis.desktop",
-            std::env::var("APPDATA").unwrap_or_else(|_| String::from("."))
-        ),
-    );
+    let config_dir = env_or("PISCIS_LIVE_CONFIG_DIR", &default_config_dir());
     let config_path = PathBuf::from(&config_dir).join("config.json");
     assert!(
         config_path.exists(),

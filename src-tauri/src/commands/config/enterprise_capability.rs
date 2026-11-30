@@ -580,7 +580,7 @@ mod tests {
             .unwrap_or_else(|_| {
                 let roaming = dirs::data_dir()
                     .unwrap_or_else(crate::app::logging::default_app_data_dir)
-                    .join("com.piscis.desktop")
+                    .join(crate::app::migrate::IDENTIFIER)
                     .join("config.json");
                 if roaming.exists() {
                     roaming

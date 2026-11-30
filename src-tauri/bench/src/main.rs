@@ -31,7 +31,7 @@ async fn main() {
     // / judge calls to the SAME endpoint Piscis is using, for fair comparison.
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--print-runtime") {
-        let config_path = piscis_desktop_lib::store::settings::Settings::default_config_path();
+        let config_path = piscis_desktop_lib::app::migrate::config_path_or_legacy();
         match piscis_desktop_lib::store::settings::Settings::load(&config_path) {
             Ok(s) => {
                 let provider_base_url = match s.provider.as_str() {
