@@ -6,6 +6,19 @@ This project follows [Semantic Versioning](https://semver.org/) and
 
 ---
 
+## [0.9.1] - 2026-11-30
+
+### Changed
+
+- **Data directory split**: the Tauri identifier moved from `com.piscis.desktop` to `com.dimnuo.openpiscis`, ending the shared-directory conflict with the sibling forks (9X bot, DimWork) that embed the old identifier — all three products had been reading and writing the same `%APPDATA%\com.piscis.desktop` (piscis.db, config.json, skills, scheduled tasks), stomping each other's session/pool state and config (last-writer-wins).
+- **First-run migration**: on the first launch of 0.9.1, if `com.dimnuo.openpiscis` does not exist and the legacy `com.piscis.desktop` does, the legacy directory is copied over (never moved — the forks still own it) via a staging directory + atomic rename, with a `migration.log` marker. Failures are logged and retried on the next launch; the legacy directory is never modified. Verified on a real machine: 12317 files migrated, 0 skipped, legacy intact.
+
+### Fixed
+
+- **Kanban board lane wrapping**: the lane grid was hard-coded to `repeat(5, 1fr)` while the v0.8.71 review gate added a sixth (`needs_review`) lane, so the 已取消 lane wrapped onto a second row. Lanes are now auto-counted (`grid-auto-flow: column`) — adding or removing a status lane can never wrap again, and narrow windows scroll horizontally at a 180 px per-lane floor. Also added the missing `needs_review` lane tint.
+
+---
+
 ## [0.9.0] - 2026-11-30
 
 ### Added
