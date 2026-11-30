@@ -4828,7 +4828,7 @@ dependencies = [
 [[package]]
 name = "piscis-core"
 version = "0.8.63"
-source = "git+https://github.com/njbinbin-piscis/piscis-engine.git?rev=v0.8.82#0125f8e684703ced9be70fedb5cded450774c89a"
+source = "git+https://github.com/njbinbin-piscis/piscis-engine.git?rev=v0.8.83#7e03ce85d8d9f89df4b9dcf5db0c9548633b3d24"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4903,7 +4903,7 @@ dependencies = [
 [[package]]
 name = "piscis-ide-tools"
 version = "0.1.0"
-source = "git+https://github.com/njbinbin-piscis/piscis-engine.git?rev=v0.8.82#0125f8e684703ced9be70fedb5cded450774c89a"
+source = "git+https://github.com/njbinbin-piscis/piscis-engine.git?rev=v0.8.83#7e03ce85d8d9f89df4b9dcf5db0c9548633b3d24"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4921,7 +4921,7 @@ dependencies = [
 [[package]]
 name = "piscis-kernel"
 version = "0.8.63"
-source = "git+https://github.com/njbinbin-piscis/piscis-engine.git?rev=v0.8.82#0125f8e684703ced9be70fedb5cded450774c89a"
+source = "git+https://github.com/njbinbin-piscis/piscis-engine.git?rev=v0.8.83#7e03ce85d8d9f89df4b9dcf5db0c9548633b3d24"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5681,7 +5681,7 @@ dependencies = [
 [[package]]
 name = "robotz-automation"
 version = "0.1.16"
-source = "git+https://github.com/njbinbin-piscis/RobotZ.git?rev=v0.1.17#9c6ca939c178f375bebb52f0b1b0d59586922954"
+source = "git+https://github.com/njbinbin-piscis/RobotZ.git?rev=v0.1.18#dc6bbbb4716b89f5c5aa05b58faa3e5fae7cf176"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5703,7 +5703,7 @@ dependencies = [
 [[package]]
 name = "robotz-browser"
 version = "0.1.16"
-source = "git+https://github.com/njbinbin-piscis/RobotZ.git?rev=v0.1.17#9c6ca939c178f375bebb52f0b1b0d59586922954"
+source = "git+https://github.com/njbinbin-piscis/RobotZ.git?rev=v0.1.18#dc6bbbb4716b89f5c5aa05b58faa3e5fae7cf176"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5727,7 +5727,7 @@ dependencies = [
 [[package]]
 name = "robotz-core"
 version = "0.1.16"
-source = "git+https://github.com/njbinbin-piscis/RobotZ.git?rev=v0.1.17#9c6ca939c178f375bebb52f0b1b0d59586922954"
+source = "git+https://github.com/njbinbin-piscis/RobotZ.git?rev=v0.1.18#dc6bbbb4716b89f5c5aa05b58faa3e5fae7cf176"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6112,7 +6112,7 @@ dependencies = [
 [[package]]
 name = "secret-service"
 version = "5.1.0"
-source = "git+https://github.com/njbinbin-piscis/piscis-engine.git?rev=v0.8.82#0125f8e684703ced9be70fedb5cded450774c89a"
+source = "git+https://github.com/njbinbin-piscis/piscis-engine.git?rev=v0.8.83#7e03ce85d8d9f89df4b9dcf5db0c9548633b3d24"
 dependencies = [
  "aes",
  "cbc",
