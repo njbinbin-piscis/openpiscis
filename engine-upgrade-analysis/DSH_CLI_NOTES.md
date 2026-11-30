@@ -1,4 +1,4 @@
-# DSH CLI 契约核验（Phase 0 产物）
+# DSH CLI 契约核验（Phase 0 产物 + h3 验收）
 
 > 2026-11-30。核验对象：`@deepseek-ai/dsh@0.2.2-rc.5`（npm 官方包，已 npx 拉取到本地缓存直接读源码）+
 > `@deepseek-ai/dsh-acp`（ACP 桥）+ `@deepseek-ai/dsh-headless`（无头 one-shot bundle）。
@@ -95,3 +95,19 @@ io.exit(outcome.reason?.kind === "completed" ? 0 : 1);   // 正常收尾
 - 本地 npx 缓存源码直读：`E:\Nodejs\cache\_npx\1e7f6d9597241db0\node_modules\@deepseek-ai\{dsh, dsh-headless, dsh-user-approval, dsh-permission-presets, dsh-llm-deepseek-api-key, dsh-acp}`（版本均 0.2.2-rc.5，dsh-acp dist-tags latest=0.0.1-rc.1 / next=0.2.2-rc.5 / alpha=0.2.3-alpha.3）。
 - npm registry：`npm view @deepseek-ai/dsh`（bin: `dsh`→`lib/bin.js`）、`npm view @deepseek-ai/dsh-acp`（README 全文）。
 - `dsh-headless` README 描述与 `startup.js`/`index.js` 源码（退出码、输出、参数）。
+
+## 9. h3 真实验收（2026-11-30，PONG 通过）
+
+**结论：DSH 可完全复用 openpiscis 自己的 LLM 配置，不需要 DEEPSEEK_API_KEY。**
+
+验收链路（`engine-upgrade-analysis/dsh_acp_probe.py`，stdio newline-JSON-RPC 驱动）：
+`initialize` ✓ → `session/new` ✓（模型选择器显示 `[openpiscis, qwen4-max]`）→ `session/prompt` ✓ → `agent_message_chunk: "PONG"` → `usage_update 6488/131072` → `stopReason: end_turn`。
+
+落地形态（配置三件套）：
+1. **profile** = `$DSH_HOME/profiles/acp/{package.json, cordis.patch.yml}`；`package.json` 的 `dsh.profile.bundles = ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-acp-app"]`。
+2. **cordis.patch.yml 用户层**（bundle 之后应用）：
+   - `- id: acp` 覆盖 `provider/model`（bundle 默认 `deepseek-official`）；
+   - `- id: llm-pi-ai` **id-merge** 进 base 已挂的休眠 pi-ai 条目（勿 insert 第二实例——会报 `amazon-bedrock already declared`），`providers.<route>` 提供 `apiKeyEnv` / `api: openai-completions` / `baseURL` / `models`。
+3. **key 注入**：`apiKeyEnv` 指向的环境变量由 spawn 方注入——openpiscis config 里的 key 是 `SecretStore.encrypt_hex`（ChaCha20-Poly1305，主密钥在 `<app_data>/.secret_key`，DPAPI 包裹）；**宿主进程内存里本就有明文 settings，直接注入即可，无需解密**；外部工具需 DPAPI+ChaCha 解（probe 已实现）。
+
+坑：profile 文件必须 UTF-8 **无 BOM**（PS5.1 `-Encoding utf8` 带 BOM 会让 `JSON.parse` 挂）；`session/new` 必填 `mcpServers`（可 `[]`）；npx 缓存安装可能不完整（缺包），用 `npm i @deepseek-ai/dsh@<ver>` 装完整运行时（验收用 `engine-upgrade-analysis/dsh-runtime`）。
