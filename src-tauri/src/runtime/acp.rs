@@ -531,10 +531,44 @@ fn resolve_cwd(request: &KoiTurnRequest) -> String {
     abs.to_string_lossy().to_string()
 }
 
-async fn spawn_agent(cfg: &AcpExecutorConfig, cwd: &str) -> anyhow::Result<Child> {
+/// Best-effort managed-profile env for one turn: sync
+/// `<app_data>/dsh-home/profiles/acp` from the current settings and
+/// return `DSH_HOME` + gateway key. Any failure logs a warning and
+/// yields an empty vec (spawn then behaves exactly as before h3-host).
+async fn build_profile_env(app: &tauri::AppHandle) -> Vec<(String, String)> {
+    let Ok(app_data) = app.path().app_data_dir() else {
+        return Vec::new();
+    };
+    let route = {
+        let state = app.state::<AppState>();
+        let settings = state.settings.lock().await;
+        crate::runtime::dsh_profile::GatewayRoute::from_settings(&settings)
+    };
+    let Some(route) = route else {
+        // No custom gateway configured (e.g. first-run onboarding): leave
+        // the child env untouched.
+        return Vec::new();
+    };
+    match crate::runtime::dsh_profile::sync_profile(&app_data, &route) {
+        Ok(dsh_home) => crate::runtime::dsh_profile::child_env(&dsh_home, &route),
+        Err(e) => {
+            warn!("acp: failed to sync managed dsh profile: {e}");
+            Vec::new()
+        }
+    }
+}
+
+async fn spawn_agent(
+    cfg: &AcpExecutorConfig,
+    cwd: &str,
+    profile_env: &[(String, String)],
+) -> anyhow::Result<Child> {
     let mut cmd: Command = piscis_kernel::proc::tokio_command(&cfg.command);
     cmd.args(&cfg.args)
         .current_dir(cwd)
+        // Profile env first so an explicit user override in
+        // executor_config.json (extra_env) still wins.
+        .envs(profile_env.iter().cloned())
         .envs(cfg.extra_env.iter().cloned())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -596,7 +630,12 @@ async fn drive_turn(
     let prompt_text = fold_prompt(&system_prompt, &request.user_prompt);
 
     let cwd = resolve_cwd(&request);
-    let mut child = match spawn_agent(&cfg, &cwd).await {
+    // h3-host: materialise the managed dsh profile from the live settings
+    // (plaintext in-memory keys) so the child reuses the app's gateway —
+    // best-effort: a sync failure only means the child falls back to the
+    // executor config / user ~/.dsh, never fails the turn by itself.
+    let profile_env = build_profile_env(&app).await;
+    let mut child = match spawn_agent(&cfg, &cwd, &profile_env).await {
         Ok(child) => child,
         Err(e) => return crashed_outcome(handle, e.to_string(), String::new()),
     };
