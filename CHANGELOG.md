@@ -6,6 +6,20 @@ This project follows [Semantic Versioning](https://semver.org/) and
 
 ---
 
+## [0.9.0] - 2026-11-30
+
+### Added
+
+- **Pluggable Koi executors (P3 Step14)**: a Koi turn can now run on an external agent runtime instead of the built-in in-process runtime. A new `RoutingSubagentRuntime` dispatches each turn per pool — `executor_config.json` (host-side, **opt-in, default off**) selects `native` or `acp` globally with per-pool overrides, plus an `OPENPISCIS_EXECUTOR` env override for testing. The ACP runtime spawns `npx -y @deepseek-ai/dsh --profile acp` inside the turn's worktree and speaks newline-delimited JSON-RPC over stdio (`initialize` → `session/new` → `session/prompt`), folds the identical 6-layer Koi system prompt into the user message (prompt parity with native), auto-answers `session/request_permission` per the configured approval policy, and cancels gracefully via `session/cancel` with a process-tree kill escalation. All supervision — claim, timeout, retry, `needs_review` approval gate, merge gate, events — stays in the coordinator unchanged.
+- **Mixed-pool regression**: a new `collab_e2e` scenario drives the real coordinator chain with stub native + ACP runtimes and asserts per-pool routing, marker replies, approval-gate terminal state, claim retention, and event fan-out.
+- **Research notes committed**: `engine-upgrade-analysis/` knowledge docs — collaboration audit (17 defects), competitive research, orchestrator/runtime landscape, executor plugin design, DSH + ACP protocol verification notes, IM capability matrix.
+
+### Notes
+
+- The ACP executor is experimental and off by default; end-to-end acceptance against a real DSH instance is pending a configured `DEEPSEEK_API_KEY` (see `engine-upgrade-analysis/EXECUTOR_PLUGIN_DESIGN.md` §9).
+
+---
+
 ## [0.8.73] - 2026-11-29
 
 ### Added

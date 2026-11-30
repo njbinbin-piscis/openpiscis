@@ -4839,7 +4839,7 @@ dependencies = [
 
 [[package]]
 name = "piscis-desktop"
-version = "0.8.73"
+version = "0.9.0"
 dependencies = [
  "aes",
  "anyhow",
