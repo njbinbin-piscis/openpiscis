@@ -33,7 +33,7 @@ use tokio::sync::Mutex;
 use robotz_browser::SharedBrowserManager;
 
 use crate::lsp::manager::LspManager;
-use crate::runtime::koi::DesktopInProcessSubagentRuntime;
+use crate::runtime::executor::RoutingSubagentRuntime;
 use crate::skills::loader::SkillLoader;
 use crate::store::{AppState, Database, Settings};
 use crate::tools::{
@@ -555,8 +555,10 @@ impl DesktopHostTools {
             self.plan_store = app.try_state::<AppState>().map(|s| s.plan_state.clone());
         }
         if self.subagent_runtime.is_none() {
+            // Routing runtime: native in-process by default, ACP external
+            // when the executor config selects it (Step14).
             let runtime_dyn: Arc<dyn SubagentRuntime> =
-                Arc::new(DesktopInProcessSubagentRuntime::new(app.clone()));
+                Arc::new(RoutingSubagentRuntime::new(app.clone()));
             self.subagent_runtime = Some(runtime_dyn);
         }
         if self.gateway.is_none() {
@@ -881,7 +883,7 @@ impl DesktopHost {
         // `openpiscis-headless` remains an optional CLI/eval host, not a
         // required desktop sidecar.
         let subagent_runtime: Arc<dyn SubagentRuntime> =
-            Arc::new(DesktopInProcessSubagentRuntime::new(app.clone()));
+            Arc::new(RoutingSubagentRuntime::new(app.clone()));
 
         let tools = Arc::new(DesktopHostTools {
             browser: Some(state.browser.clone()),

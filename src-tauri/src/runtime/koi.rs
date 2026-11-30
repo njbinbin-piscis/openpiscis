@@ -141,6 +141,50 @@ async fn cleanup_unclaimed_outcome(
     }
 }
 
+/// Build the task system prompt + optional session title for one Koi
+/// turn. Shared by the in-process runtime and the ACP external runtime
+/// (`runtime/acp.rs`) so external executors receive the identical
+/// 6-layer prompt (design `EXECUTOR_PLUGIN_DESIGN.md` §4 prompt 同源).
+pub(crate) async fn assemble_turn_prompt(
+    state: &AppState,
+    request: &KoiTurnRequest,
+    pool_session_id: Option<&str>,
+) -> (String, Option<String>) {
+    let (koi_system_prompt, session_title) = {
+        let db = state.db.lock().await;
+        let koi_def = db.resolve_koi_identifier(&request.koi_id).ok().flatten();
+        let todo_title = request
+            .todo_id
+            .as_ref()
+            .and_then(|id| db.get_koi_todo(id).ok().flatten())
+            .map(|todo| todo.title);
+        let session_title = koi_def.as_ref().and_then(|koi| {
+            if let Some(task) = todo_title.as_ref() {
+                let short: String = task.chars().take(100).collect();
+                Some(format!("{} · {}", koi.name, short))
+            } else if request.session_id.starts_with("koi_runtime_") {
+                Some(format!("{} · Runtime", koi.name))
+            } else if request.session_id.starts_with("koi_notify_") {
+                Some(format!("{} · Notify", koi.name))
+            } else {
+                None
+            }
+        });
+        drop(db);
+        let prompt = if let Some(koi_def) = koi_def {
+            assemble_koi_task_system_prompt(state, &koi_def, pool_session_id, &request.user_prompt)
+                .await
+        } else {
+            request
+                .extra_system_context
+                .clone()
+                .unwrap_or_else(|| request.system_prompt.clone())
+        };
+        (prompt, session_title)
+    };
+    (koi_system_prompt, session_title)
+}
+
 async fn run_in_process_koi_turn(
     app: tauri::AppHandle,
     handle: KoiTurnHandle,
@@ -164,38 +208,8 @@ async fn run_in_process_koi_turn(
         Some(request.pool_id.as_str())
     };
 
-    let (koi_system_prompt, session_title) = {
-        let db = state.db.lock().await;
-        let koi_def = db.resolve_koi_identifier(&request.koi_id).ok().flatten();
-        let todo_title = request
-            .todo_id
-            .as_ref()
-            .and_then(|id| db.get_koi_todo(id).ok().flatten())
-            .map(|todo| todo.title);
-        let session_title = koi_def.as_ref().and_then(|koi| {
-            if let Some(task) = todo_title.as_ref() {
-                let short: String = task.chars().take(100).collect();
-                Some(format!("{} · {}", koi.name, short))
-            } else if request.session_id.starts_with("koi_runtime_") {
-                Some(format!("{} · Runtime", koi.name))
-            } else if request.session_id.starts_with("koi_notify_") {
-                Some(format!("{} · Notify", koi.name))
-            } else {
-                None
-            }
-        });
-        drop(db);
-        let prompt = if let Some(koi_def) = koi_def {
-            assemble_koi_task_system_prompt(&state, &koi_def, pool_session_id, &request.user_prompt)
-                .await
-        } else {
-            request
-                .extra_system_context
-                .clone()
-                .unwrap_or_else(|| request.system_prompt.clone())
-        };
-        (prompt, session_title)
-    };
+    let (koi_system_prompt, session_title) =
+        assemble_turn_prompt(&state, &request, pool_session_id).await;
 
     let options = HeadlessRunOptions {
         pool_session_id: pool_session_id.map(|s| s.to_string()),

@@ -29,7 +29,7 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::Mutex;
 
 use crate::host::{DesktopEventSink, DesktopHost};
-use crate::runtime::koi::DesktopInProcessSubagentRuntime;
+use crate::runtime::executor::RoutingSubagentRuntime;
 use crate::store::AppState;
 
 /// Bundle of kernel-side dependencies the coordinator needs.
@@ -83,7 +83,9 @@ async fn resolve_coordinator_config(app: &AppHandle) -> CoordinatorConfig {
 }
 
 fn build_subagent_runtime(app: &AppHandle) -> Arc<dyn SubagentRuntime> {
-    Arc::new(DesktopInProcessSubagentRuntime::new(app.clone()))
+    // Routing runtime: dispatches each Koi turn to the native in-process
+    // runtime or the ACP external runtime (Step14 executor plugin).
+    Arc::new(RoutingSubagentRuntime::new(app.clone()))
 }
 
 // ─── Mention dispatch ──────────────────────────────────────────────────
