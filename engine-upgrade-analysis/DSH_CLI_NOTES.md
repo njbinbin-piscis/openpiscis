@@ -58,6 +58,7 @@ io.exit(outcome.reason?.kind === "completed" ? 0 : 1);   // 正常收尾
 - 续跑 `--session-id` 时校验 `header.cwd === cwd`，cwd 不一致直接报错 → **session 与 worktree 绑定，换目录需新 session**（对混合池的 worktree-per-task 模型正好）。
 - **API key**：`dsh-llm-deepseek-api-key` 的 `apiKeyEnv` 默认 **`DEEPSEEK_API_KEY`**（`credentialRef`），可通过 profile 配置改名 → 宿主 `llm_provider::resolve` 下发 key 时注入该 env 即可。
 - 模型选择：headless 支持 `--session-id` 续跑时的模型/agent-preset 记录；新 session 模型由 profile 配置（`provider`/`model`，ACP composition 中为必填）。
+- **多 provider 能力（2026-11-30 补充核验）**：默认 bundle 同时携带 `dsh-llm-pi-ai`（“pi-ai-backed multi-provider adapter”），README 明确支持 **OpenAI-compatible 网关与自托管端点**（hand-declared gateway，endpoint/protocol/model 全可声明，`apiKeyEnv` 按请求解析，无需重启）；与 `dsh-llm-deepseek` 可共存（路由名不冲突）。→ **DSH 不绑 DeepSeek 官方 API**：宿主可把现有 openpiscis LLM 配置（如 dimrouter 的 `custom_base_url` + key + model）声明成一条 gateway 路由复用，验收不再需要单独的 `DEEPSEEK_API_KEY`（默认的 `dsh-llm-deepseek` 直连才需要）。
 
 ## 5. 沙箱与审批（对应风险 R1）
 
