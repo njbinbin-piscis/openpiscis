@@ -44,17 +44,30 @@ pub struct AutoAllow {
 }
 
 impl AutoAllow {
+    /// Direct constructor for tests and non-AppState contexts.
+    pub fn new(
+        responses: Arc<Mutex<HashMap<String, oneshot::Sender<bool>>>>,
+        settings: Arc<Mutex<Settings>>,
+        app_dir: PathBuf,
+    ) -> Self {
+        Self {
+            responses,
+            settings,
+            app_dir,
+        }
+    }
+
     pub fn from_state(state: &AppState) -> Self {
         let app_dir = state
             .app_handle
             .path()
             .app_data_dir()
             .unwrap_or_else(|_| PathBuf::from(".piscis"));
-        Self {
-            responses: state.confirmation_responses.clone(),
-            settings: state.settings.clone(),
+        Self::new(
+            state.confirmation_responses.clone(),
+            state.settings.clone(),
             app_dir,
-        }
+        )
     }
 
     /// If `event` is a `PermissionRequest` for a tool on the permanent
@@ -143,5 +156,88 @@ mod tests {
     fn entries_are_not_prefix_matched() {
         let allow = list(&["brow"]);
         assert!(!is_always_allowed(&allow, "browser"));
+    }
+
+    fn request_event(tool: &str) -> AgentEvent {
+        AgentEvent::PermissionRequest {
+            request_id: "req-1".into(),
+            tool_name: tool.into(),
+            tool_input: serde_json::json!({}),
+            description: "Evaluate JavaScript in the current page".into(),
+        }
+    }
+
+    async fn harness(allow: &[&str]) -> (AutoAllow, oneshot::Receiver<bool>, PathBuf) {
+        let responses = Arc::new(Mutex::new(HashMap::new()));
+        let settings = Arc::new(Mutex::new(Settings {
+            always_allow_tools: list(allow),
+            ..Default::default()
+        }));
+        let dir = std::env::temp_dir().join(format!("auto-allow-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let auto = AutoAllow::new(responses.clone(), settings, dir.clone());
+        let (tx, rx) = oneshot::channel();
+        responses.lock().await.insert("req-1".into(), tx);
+        (auto, rx, dir)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn allow_listed_tool_is_auto_approved_and_logged() {
+        let (auto, rx, dir) = harness(&["browser"]).await;
+
+        let handled = auto
+            .try_auto_approve(&request_event("browser"), "sess-9")
+            .await;
+        assert!(handled, "allow-listed tool must be resolved by the host");
+        assert!(rx.await.expect("response sent"), "approved");
+        // The response must be consumed so a later manual click is moot.
+        assert!(auto.responses.lock().await.is_empty());
+
+        let log = std::fs::read_to_string(dir.join("permission_log.jsonl"))
+            .expect("permission log written");
+        assert!(log.contains("\"approved\":true"), "logged as approved");
+        assert!(log.contains("\"tool_name\":\"browser\""));
+        assert!(log.contains("sess-9"), "session recorded");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn unlisted_tool_is_left_for_the_frontend_dialog() {
+        let (auto, mut rx, dir) = harness(&["browser"]).await;
+
+        let handled = auto
+            .try_auto_approve(&request_event("shell"), "sess-9")
+            .await;
+        assert!(!handled, "non-listed tool must keep popping the dialog");
+        // The pending response stays untouched for the UI to resolve.
+        assert!(
+            matches!(
+                rx.try_recv(),
+                Err(tokio::sync::oneshot::error::TryRecvError::Empty)
+            ),
+            "response still pending for the frontend"
+        );
+        assert!(
+            auto.responses.lock().await.contains_key("req-1"),
+            "response channel untouched"
+        );
+        assert!(
+            !dir.join("permission_log.jsonl").exists(),
+            "nothing logged for declined routing"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn non_permission_events_are_never_consumed() {
+        let (auto, _rx, dir) = harness(&["*"]).await;
+        let event = AgentEvent::ToolStart {
+            id: "t1".into(),
+            name: "browser".into(),
+            input: serde_json::json!({}),
+        };
+        assert!(!auto.try_auto_approve(&event, "sess-9").await);
+        assert_eq!(auto.responses.lock().await.len(), 1, "channel intact");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
