@@ -6,6 +6,19 @@ This project follows [Semantic Versioning](https://semver.org/) and
 
 ---
 
+## [0.9.3] - 2026-12-12
+
+### Added
+
+- **Permanent per-tool permission allow-list (Settings → Security)** — the kernel always carried `always_allow_tools` but nothing consumed it, so every browser `eval_js` (and any other warning-gated tool) popped a dialog on every call with no way to opt out. The host now resolves allow-listed permission requests itself before they reach the UI: approved immediately, recorded in the permission log, and the dialog never appears. Toggle chips for `browser` / `code_run` / `desktop_automation` / `process_control`, free-text comma list, `*` wildcard supported; an empty list keeps the ask-every-time behaviour. Covered on every agent path: chat, resend, debug scenarios (previously they sat out the kernel's 60-second timeout), scheduled tasks, and `call_fish` / `call_koi` sub-agents.
+- **Managed dsh profile injection for the ACP executor** — before each ACP turn the host now generates `dsh-home/profiles/acp/{package.json,cordis.patch.yml}` from the live LLM settings (gateway base URL, model, key — decrypted in memory by `SecretStore`) and passes `DSH_HOME` + the gateway key to the child, so DSH reuses OpenPiscis's own OpenAI-compatible gateway. No `DEEPSEEK_API_KEY`, no hand-maintained `~/.dsh`; an empty custom gateway simply skips the injection.
+
+### Notes
+
+- Real DSH acceptance completed over stdio ACP (`PONG` via the app's configured gateway); profile layout and pitfalls recorded in `engine-upgrade-analysis/DSH_CLI_NOTES.md` §9.
+
+---
+
 ## [0.9.2] - 2026-11-30
 
 ### Fixed
