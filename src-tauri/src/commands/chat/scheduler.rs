@@ -894,10 +894,18 @@ pub async fn execute_task(
 
     let (event_tx, mut event_rx) = tokio::sync::mpsc::channel::<AgentEvent>(256);
 
+    let auto_allow = {
+        let app_state = app.state::<AppState>();
+        crate::permissions::auto_allow::AutoAllow::from_state(&app_state)
+    };
+    let sched_sid = format!("sched_{}", task_id);
     let app_clone = app.clone();
     let task_id_clone = task_id.clone();
     let forward_handle = tokio::spawn(async move {
         while let Some(event) = event_rx.recv().await {
+            if auto_allow.try_auto_approve(&event, &sched_sid).await {
+                continue;
+            }
             let payload = serde_json::to_value(&event).unwrap_or_default();
             let _ = app_clone.emit(&format!("scheduler_task_{}", task_id_clone), payload);
         }

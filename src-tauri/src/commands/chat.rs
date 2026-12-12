@@ -1434,6 +1434,8 @@ pub async fn chat_send(
     let effective_content_clone = effective_content.clone();
     let app_state_for_dream = state.inner().clone();
     let memory_owner_clone = ctx.memory_owner_id.clone();
+    // Built outside the 'static spawn below — AutoAllow owns cloned Arcs.
+    let auto_allow = crate::permissions::auto_allow::AutoAllow::from_state(&state);
     tracing::info!(
         "chat_send: spawning agent background task for session={}",
         session_id
@@ -1447,6 +1449,11 @@ pub async fn chat_send(
         let sid_fwd = session_id_clone.clone();
         let forward_handle = tokio::spawn(async move {
             while let Some(event) = event_rx.recv().await {
+                // Settings → always_allow_tools: resolve here so no
+                // dialog ever reaches the frontend for allow-listed tools.
+                if auto_allow.try_auto_approve(&event, &sid_fwd).await {
+                    continue;
+                }
                 tracing::debug!("forwarding event to frontend: session={}", sid_fwd);
                 let payload = serde_json::to_value(&event).unwrap_or_default();
                 let emit_result =
@@ -2467,10 +2474,14 @@ pub async fn run_agent_headless(
     let (event_tx, mut event_rx) = tokio::sync::mpsc::channel::<AgentEvent>(256);
 
     // Forward agent events to the frontend (tool steps, streaming text)
+    let auto_allow = crate::permissions::auto_allow::AutoAllow::from_state(state);
     let app_fwd = state.app_handle.clone();
     let sid_fwd = session_id.to_string();
     let forward_handle = tokio::spawn(async move {
         while let Some(event) = event_rx.recv().await {
+            if auto_allow.try_auto_approve(&event, &sid_fwd).await {
+                continue;
+            }
             let payload = serde_json::to_value(&event).unwrap_or_default();
             let _ = app_fwd.emit(&format!("agent_event_{}", sid_fwd), payload.clone());
             let _ = app_fwd.emit("agent_broadcast", payload);

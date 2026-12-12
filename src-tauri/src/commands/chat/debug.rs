@@ -1484,8 +1484,16 @@ pub async fn run_debug_scenario(
     > = Arc::new(tokio::sync::Mutex::new(std::collections::HashMap::new()));
     let tool_starts_clone = tool_starts.clone();
 
+    let auto_allow = crate::permissions::auto_allow::AutoAllow::from_state(&state);
+    let debug_sid = ctx.session_id.clone();
     let event_collector = tokio::spawn(async move {
         while let Some(event) = event_rx.recv().await {
+            // Debug scenarios run headless (no dialog can ever be
+            // answered) — auto-approve allow-listed tools instead of
+            // letting the kernel sit out its 60s timeout.
+            if auto_allow.try_auto_approve(&event, &debug_sid).await {
+                continue;
+            }
             match event {
                 AgentEvent::ToolStart { id, name, input } => {
                     let summary = summarize_input(&name, &input);

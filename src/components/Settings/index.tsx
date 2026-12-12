@@ -42,6 +42,7 @@ const DEFAULT_SETTINGS: SettingsData = {
   context_window: 0,
   confirm_shell_commands: true,
   confirm_file_writes: true,
+  always_allow_tools: [],
   policy_mode: "balanced",
   browser_headless: true,
   feishu_app_id: "",
@@ -1168,6 +1169,57 @@ export default function Settings({ theme, setTheme, onOpenTools }: SettingsProps
               <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{t("settings.confirmFileWriteDesc")}</div>
             </div>
             <input type="checkbox" checked={form.confirm_file_writes ?? true} onChange={(e) => update("confirm_file_writes", e.target.checked)} />
+          </div>
+
+          {/* Permanent per-tool allow-list: the host resolves these
+              permission requests itself before they reach the UI
+              (src-tauri/src/permissions/auto_allow.rs). */}
+          <div className="form-group" style={{ marginBottom: 14 }}>
+            <div style={{ fontWeight: 500, color: "var(--text-primary)" }}>{t("settings.alwaysAllowTitle")}</div>
+            <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2, marginBottom: 8 }}>
+              {t("settings.alwaysAllowDesc")}
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+              {["browser", "code_run", "desktop_automation", "process_control"].map((tool) => {
+                const active = (form.always_allow_tools ?? []).some((entry) => entry.toLowerCase() === tool);
+                return (
+                  <button
+                    key={tool}
+                    type="button"
+                    onClick={() => {
+                      const current = form.always_allow_tools ?? [];
+                      const next = active
+                        ? current.filter((entry) => entry.toLowerCase() !== tool)
+                        : [...current, tool];
+                      update("always_allow_tools", next);
+                    }}
+                    style={{
+                      padding: "4px 10px",
+                      borderRadius: 999,
+                      fontSize: 12,
+                      cursor: "pointer",
+                      border: active ? "1px solid var(--accent)" : "1px solid var(--border)",
+                      background: active ? "color-mix(in srgb, var(--accent) 12%, transparent)" : "var(--bg-tertiary)",
+                      color: active ? "var(--accent)" : "var(--text-primary)",
+                    }}
+                  >
+                    {active ? "✓ " : "+ "}{tool}
+                  </button>
+                );
+              })}
+            </div>
+            <input
+              type="text"
+              value={(form.always_allow_tools ?? []).join(", ")}
+              onChange={(e) =>
+                update(
+                  "always_allow_tools",
+                  e.target.value.split(",").map((s) => s.trim()).filter(Boolean),
+                )
+              }
+              placeholder={t("settings.alwaysAllowPlaceholder")}
+              style={{ width: "100%" }}
+            />
           </div>
           <div className="form-group" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <div>

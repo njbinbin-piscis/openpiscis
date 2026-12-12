@@ -578,6 +578,8 @@ impl CallKoiTool {
         let (event_tx, mut event_rx) = tokio::sync::mpsc::channel::<AgentEvent>(256);
 
         // Forward progress events to the parent session
+        let auto_allow = crate::permissions::auto_allow::AutoAllow::from_state(&state);
+        let koi_sid = parent_session_id.clone();
         let app_fwd = state.app_handle.clone();
         let parent_sid = parent_session_id.clone();
         let koi_id_fwd = koi_id.clone();
@@ -585,6 +587,9 @@ impl CallKoiTool {
         let forward_handle = tokio::spawn(async move {
             let mut iteration: u32 = 0;
             while let Some(event) = event_rx.recv().await {
+                if auto_allow.try_auto_approve(&event, &koi_sid).await {
+                    continue;
+                }
                 let progress = match &event {
                     AgentEvent::TextSegmentStart { iteration: it } => {
                         iteration = *it;

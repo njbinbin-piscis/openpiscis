@@ -301,6 +301,8 @@ When you need to wait for an external event, background process, Koi/Fish respon
         let (event_tx, mut event_rx) = tokio::sync::mpsc::channel::<AgentEvent>(256);
 
         // Forward FishProgress events to the parent session
+        let auto_allow = crate::permissions::auto_allow::AutoAllow::from_state(&state);
+        let fish_sid = parent_session_id.clone();
         let app_fwd = state.app_handle.clone();
         let parent_sid = parent_session_id.clone();
         let fish_id_fwd = fish_id.clone();
@@ -308,6 +310,9 @@ When you need to wait for an external event, background process, Koi/Fish respon
         let forward_handle = tokio::spawn(async move {
             let mut iteration: u32 = 0;
             while let Some(event) = event_rx.recv().await {
+                if auto_allow.try_auto_approve(&event, &fish_sid).await {
+                    continue;
+                }
                 let progress = match &event {
                     AgentEvent::TextSegmentStart { iteration: it } => {
                         iteration = *it;

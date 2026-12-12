@@ -35,6 +35,8 @@ export interface Settings {
   context_window: number;
   confirm_shell_commands: boolean;
   confirm_file_writes: boolean;
+  /** Tool names the host auto-approves without a dialog (e.g. ["browser"] or ["*"]). */
+  always_allow_tools: string[];
   /** Permission preset projection: strict | balanced | dev (Step7/7a). */
   policy_mode?: string;
   browser_headless: boolean;
